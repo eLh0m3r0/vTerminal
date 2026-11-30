@@ -1,0 +1,503 @@
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  /* Side panels: one step quieter than the work area (docs/DESIGN.md › Surfaces). */
+  background: var(--color-sidebar);
+}
+
+.sidebar--left {
+  border-right: 1px solid var(--color-border);
+}
+
+.sidebar--file-drop::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--color-drop-zone);
+  box-shadow: inset 0 0 0 2px var(--color-drop-zone-border);
+  pointer-events: none;
+}
+
+/* Top strip aligned with the tab bar; hosts the traffic lights and moves the window. */
+.sidebar__titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--titlebar-height);
+  padding: 0 var(--space-2) 0 var(--traffic-lights-width);
+  flex: none;
+  border-bottom: 1px solid transparent;
+  -webkit-app-region: drag;
+}
+.sidebar__titlebar > * {
+  -webkit-app-region: no-drag;
+}
+
+.app[data-fullscreen='true'] .sidebar__titlebar {
+  padding-left: var(--space-3);
+}
+
+.sidebar__section-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--sidebar-row-height);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  flex: none;
+}
+
+/* Section labels: small caps-like, tertiary — they name a list, the rows carry the content. */
+.sidebar__section-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+.sidebar__tree {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-0) 0 var(--space-5);
+  list-style: none;
+  overflow-y: auto;
+}
+
+/*
+ * Flat, full-width rows (docs/DESIGN.md › Rows): one line per workspace — chevron, a small tile in
+ * the workspace colour, the name — then its tabs. Groups are parted by a hairline and a small gap;
+ * the selected row is a neutral fill with a 2 px bar in the workspace colour at the left edge.
+ */
+.sidebar-workspace {
+  position: relative;
+}
+.sidebar-workspace + .sidebar-workspace {
+  margin-top: var(--space-2);
+  padding-top: var(--space-1);
+  box-shadow: inset 0 1px 0 var(--color-border);
+}
+
+.sidebar-workspace__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--sidebar-row-height);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-regular);
+}
+.sidebar-workspace__row:hover {
+  background: var(--color-hover);
+}
+/* The active workspace with no tab row showing (collapsed or empty) carries the selection itself. */
+.sidebar-workspace--active:not(:has(.sidebar-tab--selected)) > .sidebar-workspace__row {
+  background: var(--color-selected);
+  box-shadow: inset 2px 0 0 var(--workspace-color);
+}
+.sidebar-workspace__row--drop-into {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-drop-zone-border);
+}
+.sidebar-workspace__row--drop-before::before,
+.sidebar-workspace__row--drop-after::after {
+  content: '';
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.sidebar-workspace__row--drop-before::before {
+  top: -2px;
+}
+.sidebar-workspace__row--drop-after::after {
+  bottom: -2px;
+}
+
+.sidebar-workspace__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  border-radius: var(--radius-xs);
+  color: var(--color-text-faint);
+  flex: none;
+}
+.sidebar-workspace__chevron:hover {
+  color: var(--color-text);
+}
+
+.sidebar-workspace__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--workspace-color) 18%, transparent);
+  /* The workspace colour mixed towards the text colour: a pastel letter on its own tint was 2.6:1. */
+  color: color-mix(in srgb, var(--workspace-color) 55%, var(--color-text));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  flex: none;
+}
+.sidebar-workspace[data-kind='sessions'] .sidebar-workspace__avatar {
+  background: var(--color-hover);
+  color: var(--color-text-muted);
+}
+
+.sidebar-workspace__text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-workspace__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: calc(var(--sidebar-row-height) - var(--space-2));
+  color: var(--color-text-muted);
+}
+.sidebar-workspace--active .sidebar-workspace__name {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.sidebar-workspace__row:hover .sidebar-workspace__name {
+  color: var(--color-text);
+}
+
+/* Trailing marks on the name row: SSH state, agents, and (opt-in) the branch. Never a second line. */
+.sidebar-workspace__meta {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+.sidebar-workspace__meta:empty {
+  display: none;
+}
+.sidebar-workspace__meta .git-badge {
+  flex: 0 1 auto;
+  max-width: 9em;
+}
+/* SSH shrinks to its state dot here (the tooltip and the screen-reader text keep the rest). */
+.sidebar-workspace__meta .ssh-badge {
+  flex: none;
+  padding: 0;
+  border: none;
+}
+.sidebar-workspace__meta .ssh-badge > [aria-hidden='true']:not(.ssh-badge__dot) {
+  display: none;
+}
+
+/* Over the row's end on hover, so the name keeps the whole width otherwise. */
+.sidebar-workspace__more {
+  position: absolute;
+  top: calc((var(--sidebar-row-height) - var(--control-sm)) / 2);
+  right: var(--space-2);
+  opacity: 0;
+  background: var(--color-sidebar);
+}
+.sidebar-workspace__row:hover .sidebar-workspace__more,
+.sidebar-workspace__row:focus-visible .sidebar-workspace__more {
+  opacity: 1;
+}
+
+.sidebar-workspace__tabs {
+  margin: 0;
+  padding: 0 0 var(--space-0);
+  list-style: none;
+}
+
+/* Tabs sit under the name (chevron + tile wide); rows run edge to edge. */
+.sidebar-tab {
+  --tab-indent: calc(var(--space-3) + 36px * var(--ui-scale) + 2 * var(--space-2));
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--sidebar-row-height);
+  padding: 0 var(--space-2) 0 calc(var(--tab-indent) - 6px - var(--space-2));
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+.sidebar-tab:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.sidebar-tab--selected,
+.sidebar-tab--selected:hover {
+  background: var(--color-selected);
+  color: var(--color-selected-text);
+  box-shadow: inset 2px 0 0 var(--workspace-color, var(--color-text-faint));
+}
+.sidebar-tab--drop-before::before,
+.sidebar-tab--drop-after::after {
+  content: '';
+  position: absolute;
+  left: var(--tab-indent);
+  right: var(--space-3);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.sidebar-tab--drop-before::before {
+  top: -1px;
+}
+.sidebar-tab--drop-after::after {
+  bottom: -1px;
+}
+
+/* Only a tab with something to say gets a mark; idle tabs show nothing. */
+.sidebar-tab__status {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex: none;
+  background: transparent;
+}
+.sidebar-tab__status--unread {
+  background: var(--color-text-muted);
+}
+.sidebar-tab__status--bell {
+  background: var(--color-warning);
+}
+
+.sidebar-tab__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-tab__close {
+  opacity: 0;
+}
+.sidebar-tab:hover .sidebar-tab__close {
+  opacity: 1;
+}
+
+/* ---- Loose terminals: their own group below the workspaces ---- */
+.sidebar-terminals {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 40%;
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-1) 0 var(--space-2);
+}
+.sidebar-terminals__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.sidebar-terminals__list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.sidebar-terminals__list .sidebar-tab {
+  --tab-indent: calc(var(--space-5) + 13px * var(--ui-scale) + var(--space-2));
+  --workspace-color: var(--color-text-faint);
+}
+.sidebar-terminals--empty {
+  padding: var(--space-1) 0;
+}
+.sidebar-terminals__new {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--sidebar-row-height);
+  padding: 0 var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  text-align: left;
+}
+.sidebar-terminals__new:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.sidebar-terminals__new:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.sidebar-terminals__new-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-terminals__keys {
+  flex: none;
+  font-family: inherit;
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
+
+.sidebar__rename {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Collapsed icon rail ---- */
+.sidebar--rail {
+  width: var(--rail-width);
+  border-right: 1px solid var(--color-border);
+  align-items: center;
+}
+.sidebar--rail .sidebar__titlebar {
+  width: 100%;
+  padding: 0;
+}
+
+.rail__list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-3) 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.rail__workspace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--workspace-color) 22%, transparent);
+  color: var(--workspace-color);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+.rail__workspace:hover {
+  background: color-mix(in srgb, var(--workspace-color) 32%, transparent);
+}
+.rail__workspace--active {
+  box-shadow:
+    0 0 0 2px var(--color-sidebar),
+    0 0 0 3.5px var(--workspace-color);
+}
+
+.rail__workspace--terminals {
+  flex: none;
+  position: relative;
+  margin-bottom: var(--space-2);
+  background: var(--color-hover);
+  color: var(--color-text-muted);
+  --workspace-color: var(--color-text-muted);
+}
+
+.rail__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+}
+
+/* ---- Resizer ---- */
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 5;
+  cursor: col-resize;
+}
+.sidebar-resizer--left {
+  right: -4px;
+}
+.sidebar-resizer--right {
+  left: -4px;
+}
+.sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: var(--color-accent);
+  opacity: 0;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+.sidebar-resizer:hover::after,
+.sidebar-resizer:focus-visible::after {
+  opacity: 0.6;
+  transition-delay: 120ms;
+}
+.sidebar-resizer:focus-visible {
+  outline: none;
+}
+
+/* ---- Action bar: app-level buttons at the foot of the sidebar (docs/DESIGN.md › Actions) ---- */
+.action-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  height: calc(var(--control-md) + 2 * var(--space-1));
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--color-border);
+  /* The query below is in em of this size, so it scales with the interface size. */
+  font-size: var(--text-md);
+  container: action-bar / inline-size;
+}
+.action-bar__buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+/* The light/dark switch sits apart at the end. */
+.action-bar__buttons > [data-action='view.toggleColorScheme'] {
+  margin-left: auto;
+}
+.action-bar__buttons {
+  flex: 1;
+}
+.action-bar .toolbar-more {
+  display: none;
+}
+/* Too narrow for all of them (large interface size in a slim sidebar): "…" offers the rest. */
+@container action-bar (max-width: 15em) {
+  .action-bar [data-action-overflow] {
+    display: none;
+  }
+  .action-bar .toolbar-more {
+    display: inline-flex;
+  }
+}

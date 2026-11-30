@@ -1,0 +1,58 @@
+import type { LocaleOf } from '../../types';
+import type en from '../en/errors';
+
+export default {
+  unknown: 'něco se pokazilo',
+  region: {
+    failed: 'Tuto část okna se nepodařilo zobrazit.',
+    close: 'Zavřít',
+    retry: 'Zkusit znovu',
+  },
+  window: {
+    title: 'Něco se pokazilo',
+    body: 'Terminály dál běží. Po novém načtení okna budete pokračovat tam, kde jste skončili.',
+    reload: 'Znovu načíst okno',
+  },
+  detail: 'Podrobnosti: {detail}',
+  codes: {
+    'not-found': 'položka neexistuje',
+    exists: 'položka s tímto názvem už existuje',
+    'not-a-directory': 'není to složka',
+    'is-a-directory': 'je to složka',
+    'not-empty': 'složka není prázdná',
+    'permission-denied': 'přístup odepřen',
+    'too-large': 'je to příliš velké',
+    timeout: 'trvalo to příliš dlouho',
+    aborted: 'bylo to zrušeno',
+    unavailable: 'teď to není dostupné',
+    'invalid-argument': 'tady to není možné',
+    io: 'disk nebo připojení ohlásily chybu',
+    'invalid-arguments': 'požadavek nebyl platný',
+    forbidden: 'to není povoleno',
+    'outside-workspace': 'je to mimo pracovní prostor',
+    'unknown-workspace': 'pracovní prostor už není otevřený',
+    unsupported: 'v tomto pracovním prostoru to není dostupné',
+    'no-folder': 'tento pracovní prostor nemá žádnou složku',
+    'remote-session-ended':
+      'byla to relace SSH a už skončila; připojte se znovu z pracovního prostoru daného serveru',
+    'open-failed': 'žádná aplikace to neumí otevřít',
+    'no-window': 'okno je zavřené',
+    'service-mismatch': 'služba relací je z jiné verze vTerminalu',
+    'service-unavailable': 'službu relací se nepodařilo spustit',
+    'invalid-name': 'název není platný',
+    'invalid-json': 'není to platný JSON',
+    'invalid-theme': 'není to soubor motivu, který vTerminal umí načíst',
+    'not-running': 'proces už neběží',
+    'spawn-failed': 'shell se nepodařilo spustit',
+    stopping: 'služba relací se právě ukončuje, zkuste to za chvíli znovu',
+    limit: 'je otevřeno příliš mnoho terminálů, nejprve některé zavřete',
+    internal: 'došlo k vnitřní chybě',
+    'read-only': 'je jen pro čtení',
+    'read-only-volume': 'disk je jen pro čtení',
+    'no-space': 'disk je plný',
+    busy: 'je otevřeno příliš mnoho souborů',
+    'native-addon-outdated':
+      'nativní modul (vtnative) chybí nebo je zastaralý; sestavte ho znovu příkazem „npm run build“ nebo „npm ci“',
+    'native-addon-damaged': 'instalace vTerminalu je poškozená; nainstalujte vTerminal znovu',
+  },
+} satisfies LocaleOf<typeof en>;

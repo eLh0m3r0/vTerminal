@@ -1,0 +1,12 @@
+.claude
+node_modules
+out
+dist
+coverage
+test-results
+playwright-report
+native/vtnative/build
+build/*.icns
+docs/screenshots
+package-lock.json
+docs

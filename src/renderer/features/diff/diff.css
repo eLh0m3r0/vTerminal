@@ -1,0 +1,121 @@
+/* Diff items (track M2b). Toolbar and segmented control use the preview.css classes. */
+
+.diff-view {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--color-surface);
+}
+
+.diff-view__side {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.diff-view__toolbar .button {
+  flex: none;
+}
+
+/* Narrow panes: the layout switch and actions matter more than the side names. */
+@container (max-width: 560px) {
+  .diff-view__side,
+  .diff-view__arrow {
+    display: none;
+  }
+  .diff-view__stats {
+    margin-left: 0;
+  }
+}
+
+.diff-view__arrow {
+  color: var(--color-text-faint);
+}
+
+.diff-view__stats {
+  flex: none;
+  white-space: nowrap;
+  margin-left: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.diff-view__added {
+  color: var(--color-success);
+}
+.diff-view__removed {
+  color: var(--color-danger);
+}
+
+.diff-view__note {
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-elevated);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.diff-view__host {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+}
+
+.diff-view__host > .cm-mergeView,
+.diff-view__host > .cm-editor {
+  height: 100%;
+}
+
+.diff-view__host .cm-mergeView {
+  overflow: auto;
+}
+
+.diff-view__host .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: var(--leading-normal);
+}
+
+.diff-view__host .cm-mergeViewEditor + .cm-mergeViewEditor,
+.diff-view__host .cm-mergeViewEditors > .cm-mergeViewEditor:last-child {
+  border-left: 1px solid var(--color-divider);
+}
+
+/* Changed lines and words in the theme's semantic colours. */
+.diff-view__host .cm-changedLine,
+.diff-view__host .cm-insertedLine {
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+}
+.diff-view__host .cm-merge-a .cm-changedLine,
+.diff-view__host .cm-deletedChunk {
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+}
+.diff-view__host .cm-changedText,
+.diff-view__host .cm-insertedLine .cm-changedText {
+  background: color-mix(in srgb, var(--color-success) 30%, transparent);
+}
+.diff-view__host .cm-merge-a .cm-changedText,
+.diff-view__host .cm-deletedChunk .cm-deletedText {
+  background: color-mix(in srgb, var(--color-danger) 30%, transparent);
+}
+.diff-view__host .cm-changeGutter {
+  width: 3px;
+}
+.diff-view__host .cm-merge-b .cm-changedLineGutter,
+.diff-view__host .cm-insertedLineGutter {
+  background: var(--color-success);
+}
+.diff-view__host .cm-merge-a .cm-changedLineGutter,
+.diff-view__host .cm-deletedLineGutter {
+  background: var(--color-danger);
+}
+.diff-view__host .cm-collapsedLines {
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-hover);
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}

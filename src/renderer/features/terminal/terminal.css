@@ -1,0 +1,358 @@
+@import '@xterm/xterm/css/xterm.css';
+
+.terminal-item {
+  position: relative;
+  height: 100%;
+  background: var(--terminal-background);
+  overflow: hidden;
+}
+
+.terminal-item__host {
+  position: absolute;
+  inset: 0;
+}
+
+/* xterm's FitAddon measures this element (xterm's parent) minus its padding. */
+.terminal-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-2) var(--space-1) var(--space-1) var(--space-4);
+}
+
+/* Where a hovered link really goes (OSC 8 text can say anything). */
+.terminal-link-target {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  max-width: min(60ch, 90%);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 6px 18px -6px var(--color-shadow);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  pointer-events: none;
+}
+
+.terminal-link-target[hidden] {
+  display: none;
+}
+
+.terminal-link-target__url {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.terminal-link-target__hint {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+
+.terminal-surface .xterm {
+  height: 100%;
+}
+
+/* xterm.css paints the viewport black; the strip below the last full row would show it. */
+.terminal-surface .xterm-viewport {
+  background-color: var(--terminal-background) !important;
+}
+
+.terminal-item[data-exited='true'] .terminal-surface {
+  opacity: 0.72;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.terminal-item__status {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-text-faint);
+  pointer-events: none;
+}
+
+/* "N characters typed while the session was unavailable were not sent": stays until a key. */
+.input-dropped {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-5);
+  right: var(--space-5);
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  box-shadow:
+    0 0 0 1px var(--color-border),
+    0 6px 16px -8px var(--color-shadow);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+.input-dropped__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning);
+}
+
+/* "Still running — reattached" / "Restored — previous process ended": a short-lived pill. */
+.restore-marker {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-5);
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - var(--space-5) * 2);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-elevated);
+  box-shadow:
+    0 0 0 1px var(--color-border),
+    0 6px 16px -8px var(--color-shadow);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: restore-marker 4s var(--ease-out) both;
+}
+.restore-marker__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+}
+.restore-marker--restored .restore-marker__dot {
+  background: var(--color-info);
+}
+.restore-marker--recovered .restore-marker__dot {
+  background: var(--color-warning);
+}
+@keyframes restore-marker {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  6%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .restore-marker {
+    animation: none;
+  }
+}
+
+.terminal-item__failure {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--space-8);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: center;
+}
+
+.terminal-item__failure p {
+  margin: 0;
+  max-width: 60ch;
+  line-height: var(--leading-normal);
+  user-select: text;
+}
+
+.terminal-item__failure .terminal-item__detail {
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+}
+
+.terminal-item__actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+/* Exit status bar pinned to the bottom of the terminal. */
+.exit-overlay {
+  position: absolute;
+  left: var(--space-5);
+  right: var(--space-5);
+  bottom: var(--space-5);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  box-shadow: var(--elevation-popover);
+  animation: overlay-in var(--duration-base) var(--ease-out);
+}
+
+.exit-overlay__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  flex: none;
+}
+.exit-overlay__dot--ok {
+  background: var(--color-success);
+}
+
+.exit-overlay__message {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-md);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A recovered SSH session cannot be restarted: the bar says why, in full. */
+.exit-overlay--note .exit-overlay__message {
+  white-space: normal;
+}
+.exit-overlay__note {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.exit-overlay__key {
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  opacity: 0.7;
+  margin-left: var(--space-1);
+}
+
+/* Find bar floating at the top right of the terminal. */
+.find-bar {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-6);
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 34px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  box-shadow: var(--elevation-popover);
+  animation: overlay-in var(--duration-base) var(--ease-out);
+}
+
+.find-bar__input {
+  width: 220px;
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-input-background);
+  font-size: var(--text-md);
+}
+.find-bar__input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+
+.find-bar__toggle {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.find-bar__toggle:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.find-bar__toggle[aria-pressed='true'] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.find-bar__status {
+  min-width: 64px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Narrow panes: the exit bar's message gets its own line above the actions; the find bar spans
+   the pane with its field on a row of its own. */
+@container pane (max-width: 480px) {
+  .exit-overlay {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+  }
+  .exit-overlay__message,
+  .ssh-exit__text {
+    flex-basis: calc(100% - 8px - var(--space-3));
+    white-space: normal;
+  }
+  .exit-overlay .button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .find-bar {
+    left: var(--space-3);
+    right: var(--space-3);
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--space-1);
+    row-gap: var(--space-1);
+  }
+  .find-bar__input {
+    flex: 1 1 100%;
+    width: auto;
+    min-width: 0;
+  }
+  .find-bar__status {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+}

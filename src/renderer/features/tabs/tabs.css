@@ -1,0 +1,249 @@
+/*
+ * The tab bar (docs/DESIGN.md › Tabs): a chrome bar; inactive tabs are quiet text between
+ * hairline separators, the active tab is a filled sheet in the pane-header tone that opens into
+ * the content below it.
+ */
+.tab-bar {
+  display: flex;
+  align-items: flex-end;
+  height: var(--titlebar-height);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  flex: none;
+  background: var(--color-chrome);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  /* The pane actions at its end give way to "…" when the bar gets narrow. */
+  container: tab-bar / inline-size;
+  /* The whole bar moves the window; interactive children opt out below. */
+  -webkit-app-region: drag;
+}
+
+/* Keep clear of the traffic lights when the left sidebar is a narrow rail. */
+.app[data-traffic-lights='tab-bar'] .tab-bar {
+  padding-left: calc(var(--traffic-lights-width) - var(--rail-width) + var(--space-3));
+}
+
+.tab-bar__tabs {
+  --fade: var(--space-8);
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab-bar__tabs::-webkit-scrollbar {
+  display: none;
+}
+/* More tabs behind an edge: that edge fades out (the "All tabs" button lists them). */
+.tab-bar__tabs[data-fade-start] {
+  mask-image: linear-gradient(to right, transparent, black var(--fade));
+}
+.tab-bar__tabs[data-fade-end] {
+  mask-image: linear-gradient(to left, transparent, black var(--fade));
+}
+.tab-bar__tabs[data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade),
+    black calc(100% - var(--fade)),
+    transparent
+  );
+}
+
+.tab-bar__new,
+.tab-bar__list,
+.tab-bar__end {
+  -webkit-app-region: no-drag;
+}
+
+/* Centred on the tabs, not on the bar (the tabs sit on its floor). */
+.tab-bar__new,
+.tab-bar__list {
+  margin: 0 0 calc((var(--tab-height) - var(--control-md)) / 2) var(--space-1);
+}
+
+.tab-bar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: center;
+  margin-left: auto;
+  padding-left: var(--space-3);
+}
+
+/* Pane actions (split, zoom, the active item's controls and menu) before the panel toggle. */
+.pane-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.pane-actions .markdown-switch {
+  margin-right: var(--space-2);
+}
+.tab-bar__separator {
+  width: 1px;
+  height: calc(var(--control-md) / 2);
+  margin: 0 var(--space-1);
+  background: var(--color-border-strong);
+}
+@container tab-bar (max-width: 520px) {
+  .pane-actions [data-overflow='narrow'] {
+    display: none;
+  }
+  .pane-actions .toolbar-more {
+    display: inline-flex;
+  }
+}
+
+/* Unsaved changes of the tab's file (its pane may have no header). */
+.tab__modified {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.tab {
+  --separator: var(--color-border-strong);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  height: var(--tab-height);
+  min-width: calc(120px * var(--ui-scale));
+  max-width: calc(220px * var(--ui-scale));
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  /* The separator: a short hairline at the tab's end (no pseudo-element: those mark drops). */
+  background-image: linear-gradient(var(--separator), var(--separator));
+  background-size: 1px calc(var(--tab-height) / 2);
+  background-position: right center;
+  background-repeat: no-repeat;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+/* No separator next to a filled tab or at the end of the row. */
+.tab:last-child,
+.tab:hover,
+.tab:has(+ .tab:hover),
+.tab--active,
+.tab:has(+ .tab--active) {
+  --separator: transparent;
+}
+.tab:hover {
+  background-color: var(--color-hover);
+  color: var(--color-text);
+}
+/* The active tab: the content's own sheet, raised by a hairline rim, open at the bottom. */
+.tab--active,
+.tab--active:hover {
+  z-index: 1;
+  background-color: var(--color-pane-header);
+  color: var(--color-text);
+  box-shadow:
+    inset 1px 0 0 var(--color-border),
+    inset -1px 0 0 var(--color-border),
+    inset 0 1px 0 var(--color-border);
+}
+
+.tab__icon {
+  flex: none;
+  color: var(--color-text-faint);
+}
+.tab--active .tab__icon {
+  color: var(--color-text-muted);
+}
+
+.tab__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab--active .tab__title {
+  font-weight: var(--weight-medium);
+}
+
+.tab__rename {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The end slot: the attention mark, or the close button on hover / for the active tab. */
+.tab__end {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-sm);
+  height: var(--control-sm);
+}
+.tab__close {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.tab:hover .tab__close,
+.tab--active:not(.tab--status) .tab__close,
+.tab__close:focus-visible {
+  opacity: 1;
+}
+.tab:hover .tab__status {
+  opacity: 0;
+}
+
+.tab__status {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-pill);
+}
+.tab__status--unread {
+  background: var(--color-text-muted);
+}
+.tab__status--bell {
+  background: var(--color-warning);
+}
+
+.tab--drop-before::before,
+.tab--drop-after::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1);
+  bottom: var(--space-1);
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.tab--drop-before::before {
+  left: -1px;
+}
+.tab--drop-after::after {
+  right: -1px;
+}
+
+:root[data-density='compact'] .tab {
+  font-size: var(--text-sm);
+}
+
+.inline-rename {
+  height: calc(var(--control-sm) - var(--space-0));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--color-input-background);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-focus-ring);
+  font-size: inherit;
+  color: var(--color-text);
+  user-select: text;
+}

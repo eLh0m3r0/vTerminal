@@ -1,0 +1,63 @@
+import { plural, type MessageTree } from '../../types';
+
+export default {
+  sidebarLabel: 'Workspaces',
+  actionBar: 'App actions',
+  add: 'Add Workspace',
+  collapseSidebar: 'Collapse sidebar',
+  expandSidebar: 'Expand sidebar',
+  expand: 'Show tabs',
+  collapse: 'Hide tabs',
+  menu: 'Workspace actions',
+  color: 'Color',
+  colors: {
+    blue: 'Blue',
+    teal: 'Teal',
+    green: 'Green',
+    yellow: 'Yellow',
+    orange: 'Orange',
+    red: 'Red',
+    pink: 'Pink',
+    purple: 'Purple',
+    gray: 'Gray',
+  },
+  limitReached: 'You can have at most {count} workspaces. Close one to open another.',
+  moveUp: 'Move Up',
+  moveDown: 'Move Down',
+  tabCount: plural({ one: '{count} tab', other: '{count} tabs' }),
+  terminals: {
+    title: 'Terminals',
+    new: 'New Terminal',
+    label: 'Terminals without a workspace',
+    folderMissing: '{path} does not exist; the terminal starts in your home folder.',
+  },
+  empty: {
+    title: 'No workspaces yet',
+    body: 'A workspace is a folder with its own terminals and layouts.',
+    action: 'Open Folder…',
+    ssh: 'Connect to SSH Host…',
+    dropHint: 'Or drag a folder here from Finder.',
+    dropLabel: 'Open as workspace',
+  },
+  noTabs: {
+    title: 'No tabs in {name}',
+    body: 'Start a terminal in {path}.',
+    action: 'New Terminal',
+  },
+  pickFolderTitle: 'Open Folder as Workspace',
+  pickFolderButton: 'Open',
+  rootMissing: 'The folder {path} no longer exists.',
+  broadRoot: {
+    message: 'Open “{path}” as a workspace?',
+    messageRemote: 'Open the whole of {host} as a workspace?',
+    reason: {
+      disk: '“{path}” is the whole disk.',
+      home: '“{path}” is your home folder: your documents, keys and app data are in it.',
+      aboveHome: '“{path}” contains your home folder and those of other users.',
+      topLevel: '“{path}” is a system-wide folder, not a project.',
+    },
+    detail:
+      'The explorer, search and quick open of this workspace cover everything in it, and files anywhere inside can be opened, changed, renamed, moved or deleted from it. A project folder is usually the better workspace.',
+    confirm: 'Open as Workspace',
+  },
+} as const satisfies MessageTree;

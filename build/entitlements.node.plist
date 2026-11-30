@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements of the session daemon's runtime (Contents/Resources/runtime/node,
+  the official Node.js binary). The minimum that works under ad-hoc signing:
+  - allow-jit: V8 compiles JavaScript to machine code (MAP_JIT).
+  - disable-library-validation: node-pty's pty.node and vtnative.node are ad-hoc signed (no
+    Team ID), which library validation would refuse.
+  Nothing else: no unsigned executable memory, no DYLD variables, no debugging.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

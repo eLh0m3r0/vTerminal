@@ -1,0 +1,125 @@
+/*
+ * Appearance settings (Settings › Appearance) as CSS. theme/appearance.ts sets the data-*
+ * attributes on <html> and the scaled type tokens; App.tsx sets the layout attributes on .app.
+ */
+:root {
+  --inactive-pane-dim: 0;
+}
+
+/* Density metrics (row and bar heights) are set with the interface size (appearance-values.ts). */
+
+/* ---- Pane headers ---- */
+:root[data-pane-header='compact'] .pane-header {
+  height: calc(var(--pane-header-height) - var(--space-2));
+  font-size: var(--text-xs);
+}
+
+/* ---- Inactive pane dimming: fade unfocused panes towards their background ---- */
+:root[data-dim-panes='on'] .pane:not([data-active='true'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: var(--color-surface);
+  opacity: var(--inactive-pane-dim);
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+/* ---- Scroll bars ---- */
+:root[data-scrollbars='standard'] ::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+:root[data-scrollbars='standard'] ::-webkit-scrollbar-thumb {
+  border-width: 3px;
+  border-radius: var(--radius-sm);
+}
+:root[data-scrollbars='hidden'] ::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+:root[data-scrollbars='hidden'] .xterm .xterm-scrollable-element > .scrollbar {
+  display: none;
+}
+
+/* ---- Vibrancy: translucent chrome over the macOS material (terminals stay opaque) ---- */
+:root[data-vibrancy='on'],
+:root[data-vibrancy='on'] body {
+  background: transparent;
+}
+:root[data-vibrancy='on'] body {
+  --color-chrome: color-mix(in srgb, var(--chrome-opaque) 68%, transparent);
+  --color-sidebar: color-mix(in srgb, var(--sidebar-opaque) 68%, transparent);
+}
+
+/* ---- Tab bar at the bottom / hidden: a slim title strip keeps the window draggable ---- */
+.title-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  /* As tall as the tab bar it replaces: the traffic lights sit in it. */
+  height: var(--titlebar-height);
+  flex: none;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  background: var(--color-chrome);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  -webkit-app-region: drag;
+}
+.title-strip__title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+.title-strip__end {
+  position: absolute;
+  right: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  -webkit-app-region: no-drag;
+}
+
+/* The title strip already carries the right-sidebar toggle. */
+.app[data-tab-bar='bottom'] .tab-bar__end {
+  display: none;
+}
+.app[data-tab-bar='bottom'] .tab-bar {
+  box-shadow: inset 0 1px 0 var(--color-border);
+  -webkit-app-region: no-drag;
+  padding-left: var(--space-3);
+}
+
+/* ---- Workspaces sidebar on the right, explorer on the left ---- */
+.app[data-workspaces-side='right'] .app__body {
+  flex-direction: row-reverse;
+}
+.app[data-workspaces-side='right'] .sidebar--left,
+.app[data-workspaces-side='right'] .sidebar--rail {
+  border-right: 0;
+  border-left: 1px solid var(--color-border);
+}
+.app[data-workspaces-side='right'] .right-sidebar {
+  border-left: 0;
+  border-right: 1px solid var(--color-border);
+}
+.app[data-workspaces-side='right'] .sidebar__titlebar {
+  padding-left: var(--space-3);
+}
+
+/* Room for the traffic lights wherever they land. */
+.app[data-traffic-lights='explorer'] .right-sidebar__header {
+  padding-left: var(--traffic-lights-width);
+}
+.app[data-traffic-lights='tab-bar-full'] .tab-bar,
+.app[data-traffic-lights='tab-bar-full'] .title-strip {
+  padding-left: calc(var(--traffic-lights-width) + var(--space-2));
+}
+.app[data-traffic-lights='tab-bar'] .title-strip {
+  padding-left: calc(var(--traffic-lights-width) - var(--rail-width) + var(--space-3));
+}

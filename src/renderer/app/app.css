@@ -1,0 +1,48 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.app__main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+/* A sidebar shown above the pane area while the window is too narrow for it (explicit toggle). */
+.app__body {
+  position: relative;
+}
+.sidebar-overlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  max-width: calc(100% - var(--rail-width));
+  box-shadow: 0 12px 32px -8px var(--color-shadow);
+  animation: sidebar-overlay-in var(--duration-base) var(--ease-out);
+}
+.sidebar-overlay--left {
+  left: 0;
+}
+.sidebar-overlay--right {
+  right: 0;
+}
+.sidebar-overlay > .sidebar {
+  min-width: 0;
+}
+@keyframes sidebar-overlay-in {
+  from {
+    opacity: 0;
+  }
+}

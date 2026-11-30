@@ -1,0 +1,53 @@
+/* Quick open rows (inside the palette shell). */
+
+.quick-open__icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.quick-open__name {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-open__detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+  direction: rtl;
+  text-align: left;
+}
+/* Keep the path readable left-to-right while ellipsising its start. */
+.quick-open__detail > * {
+  direction: ltr;
+  unicode-bidi: plaintext;
+}
+
+.quick-open__kind {
+  flex: none;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+
+.palette__option[aria-selected='true'] .quick-open__icon,
+.palette__option[aria-selected='true'] .quick-open__detail,
+.palette__option[aria-selected='true'] .quick-open__kind {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.quick-open__match {
+  background: none;
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+.palette__option[aria-selected='true'] .quick-open__match {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

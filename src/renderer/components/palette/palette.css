@@ -1,0 +1,188 @@
+/* Palette shell (quick open, command palette) and the virtual list it uses. */
+
+.virtual-list {
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.virtual-list__spacer {
+  position: relative;
+  width: 100%;
+}
+
+.virtual-list__row {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.palette {
+  position: fixed;
+  top: calc(var(--titlebar-height) + var(--space-3));
+  left: 50%;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100vw - 2 * var(--space-8)));
+  transform: translateX(-50%);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  box-shadow: var(--elevation-modal);
+  overflow: hidden;
+  animation: palette-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+.palette__field {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.palette__input {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-input-background);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  font-size: var(--text-lg);
+}
+.palette__input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+
+.palette__list {
+  padding: var(--space-1) 0;
+  box-sizing: content-box;
+}
+
+.palette__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 100%;
+  margin: 0 var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+.palette__option[aria-selected='true'] {
+  background: var(--color-selected);
+  color: var(--color-selected-text);
+}
+
+.palette__empty {
+  padding: var(--space-6) var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  text-align: center;
+}
+
+.palette__footer {
+  padding: var(--space-2) var(--space-5);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+.palette__option--disabled {
+  color: var(--color-text-faint);
+}
+
+/* Group header rows (same height as options, inside the virtual list). */
+.palette__group {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 var(--space-5) var(--space-1);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+
+/* Standard rows (PaletteRow). */
+.palette__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette__label mark {
+  background: none;
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+.palette__option[aria-selected='true'] .palette__label mark {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.palette__detail {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
+.palette__option[aria-selected='true'] .palette__detail {
+  color: var(--color-text-muted);
+}
+
+.palette__hint {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--color-hover);
+}
+
+.palette__swatch {
+  display: inline-flex;
+  flex: none;
+  height: 14px;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+}
+.palette__swatch > span {
+  width: 7px;
+}
+.palette__swatch > span:only-child {
+  width: 8px;
+  height: 8px;
+  margin: 3px;
+  border-radius: var(--radius-pill);
+}
+.palette__swatch:has(> span:only-child) {
+  box-shadow: none;
+}
+
+.palette__check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--color-accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}

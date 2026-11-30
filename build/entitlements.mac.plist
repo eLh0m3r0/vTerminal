@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements of vTerminal (app, Electron helpers and the session daemon's
+  bundled Node runtime, which electron-builder signs with entitlementsInherit = this file; see
+  also entitlements.node.plist for the pre-signing in scripts/fetch-node.mjs). The minimum that
+  works under ad-hoc signing:
+  - allow-jit: V8 compiles JavaScript to machine code (MAP_JIT).
+  - disable-library-validation: ad-hoc signatures carry no Team ID, so library validation would
+    refuse Electron's own framework, node-pty's pty.node and our vtnative.node. With a real
+    Developer ID (same Team ID for everything) this entitlement can be dropped.
+  Not granted: unsigned executable memory, DYLD environment variables, debugging (get-task-allow),
+  camera/microphone/location/automation.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+  </dict>
+</plist>

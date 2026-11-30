@@ -1,0 +1,506 @@
+/* SSH workspaces: connection state, the connect dialog, the explorer gate and terminal overlays. */
+
+/* --- state colours (shared by badge, status bar, dialog) ------------------------------------ */
+.ssh-state--connected {
+  --ssh-state-color: var(--color-success);
+}
+.ssh-state--connecting {
+  --ssh-state-color: var(--color-info);
+}
+.ssh-state--needs-auth {
+  --ssh-state-color: var(--color-warning);
+}
+.ssh-state--lost {
+  --ssh-state-color: var(--color-danger);
+}
+.ssh-state--disconnected {
+  --ssh-state-color: var(--color-text-faint);
+}
+
+.ssh-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  border: var(--divider-size) solid var(--color-border);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+
+.ssh-badge__dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--ssh-state-color);
+}
+.ssh-state--connecting .ssh-badge__dot {
+  animation: ssh-pulse 1s var(--ease-out) infinite alternate;
+}
+
+@keyframes ssh-pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ssh-state--connecting .ssh-badge__dot {
+    animation: none;
+  }
+}
+
+.ssh-status {
+  border: none;
+  background: none;
+  padding: 0 var(--space-1);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+.ssh-status:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+/* --- modal --------------------------------------------------------------------------------- */
+.ssh-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: calc(var(--titlebar-height) * 2);
+  background: var(--color-backdrop);
+  animation: ssh-fade var(--duration-base) var(--ease-out);
+}
+
+.ssh-modal {
+  width: min(560px, calc(100vw - var(--space-9) * 2));
+  max-height: calc(100vh - var(--titlebar-height) * 3);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  color: var(--color-text);
+  box-shadow: var(--elevation-modal);
+}
+
+@keyframes ssh-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.ssh-modal__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3) var(--space-6);
+}
+.ssh-modal__icon {
+  color: var(--color-text-muted);
+}
+.ssh-modal__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.ssh-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-6) var(--space-5);
+  overflow: auto;
+}
+
+.ssh-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border-top: var(--divider-size) solid var(--color-divider);
+}
+
+.ssh-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.ssh-field {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--divider-size) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-input-background);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.ssh-field:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+.ssh-field--mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.ssh-message {
+  min-height: calc(var(--text-sm) * var(--leading-normal));
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.ssh-message--error {
+  color: var(--color-danger);
+}
+.ssh-message--ok {
+  color: var(--color-success);
+}
+
+.ssh-spinner {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-pill);
+  border: var(--focus-ring-width) solid var(--color-border-strong);
+  border-top-color: var(--color-accent);
+  animation: ssh-spin 0.8s linear infinite;
+}
+@keyframes ssh-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ssh-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* --- dialog content ------------------------------------------------------------------------ */
+.ssh-dialog__section {
+  display: flex;
+  flex-direction: column;
+}
+
+.ssh-dialog__source {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.ssh-dialog__hosts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: calc(var(--sidebar-row-height) * 9);
+  overflow: auto;
+}
+
+.ssh-dialog__host {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: calc(var(--sidebar-row-height) + var(--space-1));
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: default;
+  font-size: var(--text-md);
+}
+.ssh-dialog__host--active {
+  background: var(--color-selected);
+  color: var(--color-selected-text);
+}
+.ssh-dialog__host-icon {
+  flex: none;
+  color: var(--color-text-faint);
+}
+.ssh-dialog__host--active .ssh-dialog__host-icon {
+  color: inherit;
+}
+.ssh-dialog__host-name {
+  flex: none;
+  font-weight: var(--weight-medium);
+}
+.ssh-dialog__host-detail {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ssh-dialog__host--active .ssh-dialog__host-detail {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.ssh-dialog__empty {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.ssh-dialog__chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--divider-size) var(--color-border);
+}
+.ssh-dialog__chosen-name {
+  font-weight: var(--weight-semibold);
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+}
+
+.ssh-dialog__state {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--ssh-state-color);
+}
+
+.ssh-dialog__folder-row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+/* --- problem notice ------------------------------------------------------------------------ */
+.ssh-problem {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--divider-size) var(--color-warning);
+  text-align: left;
+}
+.ssh-problem--error {
+  box-shadow: inset 0 0 0 var(--divider-size) var(--color-danger);
+}
+.ssh-problem__icon {
+  flex: none;
+  margin-top: var(--space-0);
+  color: var(--color-warning);
+}
+.ssh-problem--error .ssh-problem__icon {
+  color: var(--color-danger);
+}
+.ssh-problem__text {
+  min-width: 0;
+}
+.ssh-problem__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.ssh-problem__body {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+.ssh-problem__label {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
+.ssh-problem__message {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-input-background);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* --- remote folder picker ------------------------------------------------------------------ */
+.ssh-folders {
+  margin-top: var(--space-3);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 var(--divider-size) var(--color-border);
+  overflow: hidden;
+}
+.ssh-folders__path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-bottom: var(--divider-size) solid var(--color-divider);
+  background: var(--color-surface);
+}
+.ssh-folders__current {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ssh-folders__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  max-height: calc(var(--sidebar-row-height) * 7);
+  overflow: auto;
+}
+.ssh-folders__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--sidebar-row-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: default;
+}
+.ssh-folders__item:hover {
+  background: var(--color-hover);
+}
+.ssh-folders__item .icon {
+  color: var(--color-text-faint);
+}
+.ssh-folders__item--hidden {
+  color: var(--color-text-muted);
+}
+.ssh-folders__note {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* --- explorer gate ------------------------------------------------------------------------- */
+.ssh-gate {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-7);
+  text-align: center;
+}
+.ssh-gate--connected {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  /* The explorer inside lays out like the local one (rows are not centred). */
+  text-align: start;
+  min-height: 0;
+}
+.ssh-gate__icon {
+  color: var(--color-text-faint);
+}
+.ssh-gate__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.ssh-gate__body {
+  margin: 0 0 var(--space-3);
+  max-width: 32ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+.ssh-gate__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+  border-bottom: var(--divider-size) solid var(--color-divider);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-text-faint);
+  text-align: left;
+}
+.ssh-gate__note .icon {
+  flex: none;
+}
+.ssh-gate__note-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- terminal overlays --------------------------------------------------------------------- */
+.ssh-exit__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+.ssh-exit__reason,
+.ssh-exit__countdown {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ssh-exit__reason {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.ssh-drop-hint {
+  position: absolute;
+  inset: var(--space-6);
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  border: var(--focus-ring-width) dashed var(--color-border-strong);
+  background: var(--color-elevated);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  text-align: center;
+  pointer-events: none;
+}

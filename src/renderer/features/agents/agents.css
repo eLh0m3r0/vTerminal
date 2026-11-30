@@ -1,0 +1,309 @@
+/* ---- State dot (shared by tabs, sidebar, pane header, status bar, attention list) ---- */
+.agent-dot {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-text-faint);
+}
+.agent-dot--working {
+  background: var(--color-info);
+  box-shadow: none;
+}
+.agent-dot--working::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 1.5px solid var(--color-info);
+  opacity: 0;
+  animation: agent-pulse 1.6s var(--ease-out) infinite;
+}
+.agent-dot--waiting {
+  background: var(--color-warning);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-warning) 28%, transparent);
+}
+.agent-dot--done {
+  background: var(--color-success);
+  box-shadow: none;
+}
+
+@keyframes agent-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-dot--working::after {
+    animation: none;
+    opacity: 0.35;
+    transform: none;
+  }
+}
+
+/* Tab bar and sidebar tab rows reuse their own dot boxes; agent states add colour. The doubled
+   class outranks the neutral base rules of tabs.css / sidebar.css whatever the stylesheet order. */
+.tab__status.tab__status--working,
+.sidebar-tab__status.sidebar-tab__status--working {
+  background: var(--color-info);
+  box-shadow: none;
+}
+.tab__status.tab__status--waiting,
+.sidebar-tab__status.sidebar-tab__status--waiting {
+  background: var(--color-warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-warning) 28%, transparent);
+}
+.tab__status.tab__status--done,
+.sidebar-tab__status.sidebar-tab__status--done {
+  background: var(--color-success);
+  box-shadow: none;
+}
+
+/* ---- Pane header badge ---- */
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: none;
+  max-width: 45%;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.agent-badge--pane {
+  margin-left: auto;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-hover);
+}
+.agent-badge__name {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+.agent-badge__state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-badge[data-agent-state='waiting'] {
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+}
+.agent-badge[data-agent-state='waiting'] .agent-badge__state {
+  color: var(--color-text);
+}
+.agent-badge--status {
+  height: 16px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border-radius: var(--radius-pill);
+}
+
+/* A waiting agent's pane gets a warm ring (above the focus hairline). */
+.pane[data-agent-state='waiting']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 70%, transparent);
+  z-index: 4;
+}
+
+/* ---- Workspace row aggregate ---- */
+.rail__workspace {
+  position: relative;
+}
+.workspace-agents {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.workspace-agents[data-agent-state='waiting'] .workspace-agents__count {
+  color: var(--color-warning);
+}
+.workspace-agents--compact {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+/* ---- Attention button ---- */
+.attention-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 18px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.attention-button:hover {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.attention-button[data-waiting='true'] {
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-text);
+}
+.attention-button[aria-expanded='true'] {
+  background: var(--color-pressed);
+}
+.attention-button__count {
+  font-weight: var(--weight-semibold);
+}
+.attention-button--sidebar {
+  height: 20px;
+  padding: 0 var(--space-2);
+}
+
+/* ---- Attention list popover ---- */
+.attention {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: 340px;
+  max-height: min(70vh, 520px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  box-shadow: var(--elevation-popover);
+  overflow: hidden;
+  animation: attention-in var(--duration-base) var(--ease-out);
+}
+@keyframes attention-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.attention__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-5);
+}
+.attention__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.attention__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  overflow-y: auto;
+}
+.attention__group + .attention__group {
+  margin-top: var(--space-2);
+}
+.attention__group-label {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+}
+.attention__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.attention__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+.attention__item .agent-dot {
+  margin-top: 5px;
+}
+.attention__item:hover,
+.attention__item:focus-visible {
+  background: var(--color-hover);
+  outline: none;
+}
+.attention__item:focus-visible {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-focus-ring);
+}
+.attention__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+  flex: 1;
+}
+.attention__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.attention__agent {
+  font-weight: var(--weight-semibold);
+}
+.attention__state {
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attention__time {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
+.attention__message {
+  font-size: var(--text-xs);
+  color: var(--color-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.attention__location {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.attention__swatch {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex: none;
+  margin-right: var(--space-0);
+}
+.attention__empty {
+  padding: var(--space-5) var(--space-6) var(--space-7);
+}
+.attention__empty-title {
+  margin: 0 0 var(--space-1);
+  font-weight: var(--weight-medium);
+}
+.attention__empty-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}

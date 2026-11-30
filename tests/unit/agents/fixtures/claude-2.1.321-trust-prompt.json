@@ -1,0 +1,40 @@
+{
+  "source": "claude 2.1.321 (Claude Code), real PTY capture",
+  "note": "Launched in an empty temp dir; no input sent; OSC 7501 probe answered; folder-trust dialog shown; SIGTERM at ~8 s (state=clear on exit).",
+  "cols": 120,
+  "rows": 36,
+  "chunks": [
+    {
+      "t": 223,
+      "data": "GzcbW3IbOBtbPzI1aA=="
+    },
+    {
+      "t": 229,
+      "data": "G1s/MjVs"
+    },
+    {
+      "t": 229,
+      "data": "G1s/MjAwNGgbWz8yMDMxaBtbPzEwMDRo"
+    },
+    {
+      "t": 232,
+      "data": "DQ0KG1szODsyOzI1NTsxOTM7N23ilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIDilIAbWzM5bQ0NChtbMkcbWzM4OzI7MjU1OzE5Mzs3bRtbMW1BY2Nlc3NpbmcbWzEyR3dvcmtzcGFjZTobWzIybRtbMzltDQ0KDQ0KG1syRxtbMW0vdG1wL3Byb2plY3QbWzIybQ0NCg0NChtbMkdRdWljaxtbOEdzYWZldHkbWzE1R2NoZWNrOhtbMjJHSXMbWzI1R3RoaXMbWzMwR2EbWzMyR3Byb2plY3QbWzQwR3lvdRtbNDRHY3JlYXRlZBtbNTJHb3IbWzU1R29uZRtbNTlHeW91G1s2M0d0cnVzdD8bWzcwRyhMaWtlG1s3Nkd5b3VyG1s4MUdvd24bWzg1R2NvZGUsG1s5MUdhG1s5M0d3ZWxsLWtub3duG1sxMDRHb3BlbhtbMTA5R3NvdXJjZQ0NChtbMkdwcm9qZWN0LBtbMTFHb3IbWzE0R3dvcmsbWzE5R2Zyb20bWzI0R3lvdXIbWzI5R3RlYW0pLhtbMzZHSWYbWzM5R25vdCwbWzQ0R3Rha2UbWzQ5R2EbWzUxR21vbWVudBtbNThHdG8bWzYxR3JldmlldxtbNjhHd2hhdCdzG1s3NUdpbhtbNzhHdGhpcxtbODNHZm9sZGVyG1s5MEdmaXJzdC4NDQoNDQobWzJHQ2xhdWRlG1s5R0NvZGUnbGwbWzE3R2JlG1syMEdhYmxlG1syNUd0bxtbMjhHcmVhZCwbWzM0R2VkaXQsG1s0MEdhbmQbWzQ0R2V4ZWN1dGUbWzUyR2ZpbGVzG1s1OEdoZXJl"
+    },
+    {
+      "t": 234,
+      "data": "Lg0NCg0NChtbMkcbWzM4OzI7MTUzOzE1MzsxNTNtU2VjdXJpdHkbWzExR2d1aWRlG1szOW0NDQoNDQobWzJHG1szODsyOzE3NzsxODU7MjQ5beKdrxtbNEdObywbWzhHZXhpdBtbMzltDQ0KG1s0R1llcywbWzlHSRtbMTFHdHJ1c3QbWzE3R3RoaXMbWzIyR2ZvbGRlcg0NCg0NChtbMkcbWzM4OzI7MTUzOzE1MzsxNTNtRW50ZXIbWzhHdG8bWzExR2NvbmZpcm0bWzE5R8K3G1syMUdFc2MbWzI1R3RvG1syOEdjYW5jZWwbWzM5bQ0NChtbMUMbWzRBG1s+MHEbWz91G103NTAxOz8HG1tj"
+    },
+    {
+      "t": 8005,
+      "data": "G1s/MTAwNmwbWz8xMDAzbBtbPzEwMDJsG1s/MTAwMGw="
+    },
+    {
+      "t": 8005,
+      "data": "G1sxRBtbNEI="
+    },
+    {
+      "t": 8006,
+      "data": "G1s/MTAwNGwbWz40bRtbPzIwMzFsG1s/MjAwNGwbKEIPG1s/MTAxNmwbWz8xMDA2bBtbPzEwMDNsG1s/MTAwMmwbWz8xMDAwbBtbPzI1aBs3G1tyGzgbXTc1MDE7c3RhdGU9Y2xlYXIHG10wOwc="
+    }
+  ]
+}

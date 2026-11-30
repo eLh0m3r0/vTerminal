@@ -1,0 +1,632 @@
+.right-sidebar {
+  border-left: 1px solid var(--color-border);
+}
+
+.right-sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: var(--titlebar-height);
+  padding: 0 var(--space-2) 0 var(--space-5);
+  flex: none;
+  -webkit-app-region: drag;
+}
+
+/* The title gives way to the tools (narrow sidebar, traffic lights on this side). */
+.right-sidebar__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  color: var(--color-text-faint);
+  white-space: nowrap;
+}
+
+.right-sidebar__tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-0);
+  -webkit-app-region: no-drag;
+}
+
+.right-sidebar__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- Explorer tokens (derived from the global scale) ---- */
+.explorer {
+  --explorer-row-height: calc(var(--sidebar-row-height) - var(--space-0));
+  --explorer-indent: calc(14px * var(--ui-scale));
+  --explorer-gutter: var(--space-3);
+  --git-modified: var(--color-warning);
+  --git-added: var(--color-success);
+  --git-untracked: var(--color-success);
+  --git-renamed: var(--color-info);
+  --git-deleted: var(--color-danger);
+  --git-conflicted: var(--color-danger);
+}
+
+/* ---- Filter ---- */
+.explorer-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-3) var(--space-3) var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  height: var(--control-md);
+  border-radius: var(--radius-md);
+  /* Borderless on the panel until it is used: a quiet well, the focus ring when typing. */
+  background: var(--color-hover);
+  flex: none;
+  transition:
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+.explorer-filter:focus-within {
+  background: var(--color-input-background);
+  box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+}
+.explorer-filter__icon {
+  flex: none;
+  color: var(--color-text-faint);
+}
+.explorer-filter__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+.explorer-filter__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* ---- Root line ---- */
+.explorer-root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  height: var(--explorer-row-height);
+  padding: 0 var(--space-3) 0 var(--space-5);
+  flex: none;
+}
+.explorer-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-5) var(--space-3);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-text-faint);
+  flex: none;
+}
+.explorer-root__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* A folder name, shown as written (upper case made it look like an untranslated label). */
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+/* ---- Tree ---- */
+.explorer-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.explorer-tree {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: var(--space-6);
+  outline: none;
+}
+.explorer-tree:focus-visible {
+  outline: none;
+}
+.explorer-tree--drop-target {
+  background: var(--color-drop-zone);
+  box-shadow: inset 0 0 0 2px var(--color-drop-zone-border);
+}
+.explorer-tree--drop-invalid {
+  box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+
+.explorer-tree__probe {
+  position: absolute;
+  visibility: hidden;
+  height: var(--explorer-row-height);
+}
+
+.explorer-tree__spacer {
+  position: relative;
+  min-height: 100%;
+}
+
+.explorer-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--explorer-row-height);
+  padding-left: calc(var(--explorer-gutter) + var(--depth) * var(--explorer-indent));
+  padding-right: var(--space-3);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: nowrap;
+  contain: layout style;
+}
+.explorer-row:hover {
+  background: var(--color-hover);
+}
+.explorer-row--selected,
+.explorer-row--selected:hover {
+  background: var(--color-hover);
+}
+.explorer-tree:focus .explorer-row--selected,
+.explorer-tree:focus-within .explorer-row--selected {
+  background: var(--color-selected);
+  color: var(--color-selected-text);
+  box-shadow: inset 2px 0 0 var(--color-text-faint);
+}
+.explorer-tree:focus .explorer-row--cursor {
+  box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+}
+.explorer-tree:focus .explorer-row--cursor.explorer-row--selected {
+  box-shadow:
+    inset 2px 0 0 var(--color-text-faint),
+    inset 0 0 0 1px var(--color-focus-ring);
+}
+.explorer-row--faded {
+  opacity: 0.5;
+}
+.explorer-row--ignored .explorer-row__name,
+.explorer-row--ignored .explorer-row__icon {
+  opacity: 0.55;
+}
+.explorer-row--broken .explorer-row__name {
+  color: var(--color-text-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-text-faint);
+}
+.explorer-row--cwd .explorer-row__name {
+  font-weight: var(--weight-semibold);
+}
+.explorer-row__cwd {
+  flex: none;
+  color: var(--color-accent);
+}
+
+/* Drop feedback: the receiving folder and everything shown inside it light up together. */
+.explorer-row--drop-target {
+  background: var(--color-drop-zone);
+  box-shadow: inset 0 0 0 1px var(--color-drop-zone-border);
+  border-radius: var(--radius-sm);
+}
+.explorer-row--drop-inside {
+  background: var(--color-drop-zone);
+}
+.explorer-row--drop-invalid {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+  border-radius: var(--radius-sm);
+}
+.explorer-row--drop-invalid .explorer-row__name {
+  color: var(--color-danger);
+}
+
+.explorer-row--status {
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+}
+.explorer-row--status:hover {
+  background: transparent;
+}
+.explorer-row--error {
+  color: var(--color-danger);
+}
+/* Above the following rows, so the validation message is never covered. */
+.explorer-row--editing,
+.explorer-row--editing:hover {
+  z-index: 1;
+  background: var(--color-sidebar);
+}
+
+.explorer-row__twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--space-5);
+  color: var(--color-text-faint);
+}
+/* Icons are texture, the names carry the rows: neutral and quiet (docs/DESIGN.md › Icons). */
+.explorer-row__icon {
+  flex: none;
+  color: var(--color-text-faint);
+}
+.explorer-row__icon--folder {
+  color: var(--color-text-faint);
+}
+.explorer-tree:focus .explorer-row--selected .explorer-row__icon,
+.explorer-tree:focus .explorer-row--selected .explorer-row__twisty {
+  color: inherit;
+}
+.explorer-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: var(--space-1);
+}
+.explorer-row__link {
+  flex: none;
+  color: var(--color-text-faint);
+}
+.explorer-row__link--broken,
+.explorer-row__link--cycle {
+  color: var(--color-warning);
+}
+.explorer-row__git {
+  flex: none;
+  min-width: var(--space-4);
+  text-align: right;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-family: var(--font-mono);
+}
+.explorer-row__git--nested {
+  min-width: var(--space-2);
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  opacity: 0.8;
+}
+.explorer-row[data-git='modified'] {
+  --git-color: var(--git-modified);
+}
+.explorer-row[data-git='added'] {
+  --git-color: var(--git-added);
+}
+.explorer-row[data-git='untracked'] {
+  --git-color: var(--git-untracked);
+}
+.explorer-row[data-git='renamed'] {
+  --git-color: var(--git-renamed);
+}
+.explorer-row[data-git='deleted'] {
+  --git-color: var(--git-deleted);
+}
+.explorer-row[data-git='conflicted'] {
+  --git-color: var(--git-conflicted);
+}
+.explorer-row[data-git] .explorer-row__name,
+.explorer-row[data-git] .explorer-row__git {
+  color: var(--git-color);
+}
+.explorer-tree:focus .explorer-row--selected[data-git] .explorer-row__name {
+  color: inherit;
+}
+
+/* ---- Inline name editor ---- */
+.explorer-name {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.explorer-name__input {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--explorer-row-height) - var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  outline: none;
+  background: var(--color-input-background);
+  box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+  font-size: var(--text-md);
+  user-select: text;
+}
+.explorer-name__input--invalid {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+.explorer-name__message {
+  position: absolute;
+  top: calc(100% + var(--space-0));
+  left: 0;
+  right: 0;
+  z-index: var(--z-popover);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--color-elevated);
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 6px 16px -8px var(--color-shadow);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  white-space: normal;
+  color: var(--color-text-muted);
+}
+.explorer-name__message--error {
+  box-shadow:
+    0 0 0 1px var(--color-danger),
+    0 6px 16px -8px var(--color-shadow);
+  color: var(--color-text);
+}
+
+/* ---- Empty / error states ---- */
+.explorer-empty {
+  position: absolute;
+  top: var(--space-9);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-7);
+  color: var(--color-text-faint);
+  text-align: center;
+  pointer-events: none;
+}
+.explorer-empty > * {
+  pointer-events: auto;
+}
+.explorer-empty p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+.explorer-empty--page {
+  position: static;
+  padding: var(--space-9) var(--space-7);
+}
+/* The loose-terminal note must fit any sidebar width: children never exceed the column, the path
+   wraps anywhere, and the button takes the full width with a wrapped label. */
+.explorer-empty--page > * {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.explorer-empty__path {
+  overflow-wrap: anywhere;
+}
+.explorer-empty--page .button {
+  align-self: stretch;
+  height: auto;
+  min-height: var(--control-md);
+  padding-block: var(--space-2);
+  white-space: normal;
+  text-align: center;
+  line-height: var(--leading-normal);
+}
+
+.explorer-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-elevated);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+.explorer-banner__icon {
+  color: var(--color-warning);
+}
+.explorer-banner__text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.explorer-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- Overlays: jobs and drop hint (over the filter, never over rows or under toasts) ---- */
+.explorer-overlays {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  right: var(--space-2);
+  z-index: var(--z-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.explorer-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: none;
+  padding: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.explorer-job {
+  pointer-events: auto;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 8px 20px -10px var(--color-shadow);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
+  align-items: center;
+  /* Quick jobs finish before they are worth showing. */
+  animation: explorer-appear var(--duration-base) var(--ease-out) 300ms both;
+}
+.explorer-job__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+}
+.explorer-job__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.explorer-job__detail {
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.explorer-job__bar {
+  grid-column: 1 / -1;
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-hover);
+  overflow: hidden;
+}
+.explorer-job__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  /* Grows by scaling (compositor only), never by animating its width. */
+  transform-origin: left center;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.explorer-job__cancel {
+  grid-row: 1;
+  grid-column: 2;
+  height: 24px;
+  padding: 0 var(--space-3);
+}
+
+.explorer-dropbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-elevated);
+  box-shadow:
+    0 0 0 1px var(--color-drop-zone-border),
+    0 8px 20px -10px var(--color-shadow);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  animation: explorer-appear var(--duration-fast) var(--ease-out);
+}
+.explorer-dropbar .icon {
+  flex: none;
+  color: var(--color-accent);
+}
+.explorer-dropbar--invalid {
+  box-shadow:
+    0 0 0 1px var(--color-danger),
+    0 8px 20px -10px var(--color-shadow);
+}
+.explorer-dropbar--invalid .icon {
+  color: var(--color-danger);
+}
+.explorer-dropbar--muted {
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 8px 20px -10px var(--color-shadow);
+  color: var(--color-text-muted);
+}
+.explorer-dropbar__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.explorer-dropbar__key {
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+@keyframes explorer-appear {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+/* ---- Footer: where the cursor is, and how much is there ---- */
+.explorer-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+  height: var(--status-bar-height);
+  padding: 0 var(--space-3) 0 var(--space-5);
+  box-shadow: inset 0 1px 0 var(--color-border);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.explorer-footer__path {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The end of a long path matters most: the last crumb stays, the folders above give way. */
+.explorer-footer__path > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.explorer-footer__path > .explorer-footer__crumb--last {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.explorer-footer__sep {
+  padding: 0 var(--space-1);
+  color: var(--color-text-faint);
+}
+.explorer-footer__crumb--last {
+  color: var(--color-text);
+}
+.explorer-footer__count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-faint);
+}

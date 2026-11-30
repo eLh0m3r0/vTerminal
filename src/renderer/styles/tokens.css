@@ -1,0 +1,103 @@
+/*
+ * Design tokens. Colours come from the active theme (set as --color-* / --workspace-* on :root by
+ * theme/applyTheme.ts); everything else is theme-independent and defined here.
+ */
+:root {
+  /*
+   * Defaults at the default interface size (13 px body); theme/appearance-values.ts rescales
+   * text, spacing and chrome metrics with Settings › Appearance › Interface size. The system is
+   * described in docs/DESIGN.md.
+   */
+  --ui-scale: 1;
+  /* Type: one family (system UI); nothing a user must read is under 12 px. */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  --text-2xs: 12px;
+  --text-xs: 12px;
+  --text-sm: 12.5px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 18px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-tight: 1.25;
+  --leading-ui: 1.35;
+  --leading-normal: 1.5;
+  /* Small caps-like section labels in sidebars and popovers. */
+  --tracking-label: 0.01em;
+  /* Upper-case section labels (sidebars, explorer, popovers). */
+  --tracking-caps: 0.06em;
+
+  /* Spacing: 2px base. */
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 10px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+
+  /* Radii: soft, one family (controls sm, rows and tabs md, cards lg, sheets xl). */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-pill: 999px;
+
+  /*
+   * Elevation: overlays float on soft shadows with a hairline rim instead of heavy borders.
+   * `raised` lifts a selected control or the active tab off its bar.
+   */
+  --elevation-raised: 0 0 0 1px var(--color-border), 0 1px 2px var(--color-shadow);
+  --elevation-popover:
+    0 0 0 1px var(--color-border-strong), 0 4px 10px -4px var(--color-shadow),
+    0 14px 36px -10px var(--color-shadow);
+  --elevation-modal:
+    0 0 0 1px var(--color-border-strong), 0 8px 20px -8px var(--color-shadow),
+    0 28px 70px -12px var(--color-shadow);
+
+  /* Chrome metrics. */
+  --titlebar-height: 40px;
+  --traffic-lights-width: 78px;
+  --pane-header-height: 28px;
+  --status-bar-height: 28px;
+  --sidebar-row-height: 30px;
+  --tab-height: 32px;
+  --rail-width: 54px;
+  /* Hit targets: small and regular icon buttons, text buttons. */
+  --control-sm: 24px;
+  --control-md: 28px;
+  --divider-size: 1px;
+  /* Pane frames: every pane is a framed card on the chrome tone; the gap (also around the area)
+     keeps neighbouring frames from merging into one double line. SplitView.tsx mirrors the gap. */
+  --pane-gap: 6px;
+  --pane-frame-width: 1.5px;
+  --pane-radius: var(--radius-md);
+  --pane-frame: var(--color-border-strong);
+  --divider-hit: 7px;
+  --focus-ring-width: 2px;
+
+  /* Motion: fast, state-only. */
+  --duration-fast: 100ms;
+  --duration-base: 140ms;
+  /* A deep-linked setting's marker fading out. */
+  --duration-highlight: 1800ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --z-overlay: 10;
+  --z-popover: 20;
+  --z-toast: 30;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-highlight: 0ms;
+  }
+}

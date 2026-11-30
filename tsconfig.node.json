@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": [
+    "src/shared/**/*",
+    "src/daemon/**/*",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "tests/**/*",
+    "scripts/**/*.ts",
+    "scripts/**/*.d.mts",
+    "eslint-rules/**/*",
+    "*.config.ts",
+    "*.config.mts"
+  ],
+  "exclude": ["tests/**/*.web.test.ts"]
+}

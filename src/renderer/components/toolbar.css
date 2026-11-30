@@ -1,0 +1,23 @@
+/*
+ * Responsive pane toolbars. Every pane is a size container (`pane`, panes.css). Below 440 px a
+ * toolbar hides its secondary controls (`data-overflow="narrow"`) and shows the "…" button that
+ * offers them as a menu; below 340 px also the `tight` ones go. Labels never wrap.
+ */
+.toolbar-more {
+  display: none;
+}
+
+@container pane (max-width: 440px) {
+  .toolbar-more {
+    display: inline-flex;
+  }
+  [data-overflow='narrow'] {
+    display: none !important;
+  }
+}
+
+@container pane (max-width: 340px) {
+  [data-overflow='tight'] {
+    display: none !important;
+  }
+}

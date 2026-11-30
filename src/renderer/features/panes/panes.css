@@ -1,0 +1,590 @@
+.pane-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  /* The gutter is the chrome tone: the framed panes read as one work area between the bars. */
+  padding: var(--pane-gap);
+  background: var(--color-chrome);
+  container: pane-area / inline-size;
+}
+
+/* Panes keep their minimum size; past it this scrolls (QA Q3: shadows + buttons at hidden edges). */
+.pane-area__scroller {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.pane-area__shadow {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+.pane-area__shadow--left,
+.pane-area__shadow--right {
+  top: 0;
+  bottom: 0;
+  width: var(--space-6);
+}
+.pane-area__shadow--top,
+.pane-area__shadow--bottom {
+  left: 0;
+  right: 0;
+  height: var(--space-6);
+}
+.pane-area__shadow--left {
+  left: 0;
+  background: linear-gradient(to right, var(--color-shadow), transparent);
+}
+.pane-area__shadow--right {
+  right: 0;
+  background: linear-gradient(to left, var(--color-shadow), transparent);
+}
+.pane-area__shadow--top {
+  top: 0;
+  background: linear-gradient(to bottom, var(--color-shadow), transparent);
+}
+.pane-area__shadow--bottom {
+  bottom: 0;
+  background: linear-gradient(to top, var(--color-shadow), transparent);
+}
+.pane-area__more {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-elevated);
+  box-shadow: 0 1px 4px var(--color-shadow);
+}
+.pane-area__more--left {
+  left: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pane-area__more--right {
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pane-area__more--top {
+  top: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pane-area__more--bottom {
+  bottom: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Holds the layout; its inline min size keeps every pane at its minimum (the area scrolls). */
+.pane-area__canvas {
+  display: flex;
+  flex: 1;
+}
+.pane-area__canvas > .pane,
+.pane-area__canvas > .split {
+  flex: 1;
+}
+
+.pane-area--empty {
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+}
+/* The empty work area is framed like a pane. */
+.pane-area--empty::before {
+  content: '';
+  position: absolute;
+  inset: var(--pane-gap);
+  z-index: -1;
+  border: var(--pane-frame-width) solid var(--pane-frame);
+  border-radius: var(--pane-radius);
+  background: var(--color-surface);
+  background-clip: padding-box;
+}
+.pane-area__drop {
+  inset: var(--space-5);
+}
+
+/* ---- Splits ---- */
+.split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.split--row {
+  flex-direction: row;
+}
+.split--column {
+  flex-direction: column;
+}
+
+.split__child {
+  display: flex;
+  flex-basis: 0;
+  min-width: 0;
+  min-height: 0;
+}
+.split__child > .pane,
+.split__child > .split {
+  flex: 1;
+}
+
+/* The gap between two frames; invisible until hovered or focused (then a thin accent line). */
+.divider {
+  position: relative;
+  flex: none;
+  z-index: 2;
+}
+.divider--row {
+  width: var(--pane-gap);
+  cursor: col-resize;
+}
+.divider--column {
+  height: var(--pane-gap);
+  cursor: row-resize;
+}
+/* Generous invisible hit area around the gap (never smaller than before: 7 px). */
+.divider::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--divider-hit) - var(--pane-gap)) / -2) 0;
+}
+.divider--row::before {
+  inset: 0 calc((var(--divider-hit) - var(--pane-gap)) / -2);
+}
+.divider::after {
+  content: '';
+  position: absolute;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  opacity: 0;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+.divider--row::after {
+  inset: 0 calc(50% - 1px);
+}
+.divider--column::after {
+  inset: calc(50% - 1px) 0;
+}
+.divider:hover::after,
+.divider:focus-visible::after {
+  opacity: 0.6;
+  transition-delay: 120ms;
+}
+.divider:focus-visible {
+  outline: none;
+}
+
+body[data-resizing='col'],
+body[data-resizing='col'] * {
+  cursor: col-resize !important;
+}
+body[data-resizing='row'],
+body[data-resizing='row'] * {
+  cursor: row-resize !important;
+}
+
+/* ---- Pane ---- */
+.pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-surface);
+  /* The frame: a neutral border (over the gutter, so the same tone shows on both sides), the
+     accent for the focused pane of a split. The radius clips the header and the content. */
+  border: var(--pane-frame-width) solid var(--pane-frame);
+  border-radius: var(--pane-radius);
+  background-clip: padding-box;
+  overflow: clip;
+  /* Pane views adapt to the pane's own width (container queries), not the window's. */
+  container: pane / inline-size;
+}
+
+/* Focus indicator (only when there is a choice): the whole frame turns accent. */
+.pane--active {
+  border-color: var(--color-accent);
+}
+
+/*
+ * Pane headers appear only where they are needed (a split, several items, a zoomed pane): a slim
+ * strip with the title or item tabs on the left, the item's menu and close on the right. Split
+ * and zoom live at the end of the tab bar (PaneActions.tsx).
+ */
+.pane-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--pane-header-height);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  flex: none;
+  background: var(--color-pane-header);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.pane--active .pane-header {
+  color: var(--color-text);
+}
+
+.pane-header__single {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.pane-header__icon {
+  flex: none;
+  opacity: 0.8;
+}
+
+.pane-header__title {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* File names truncate in the middle: the stem shrinks, the extension (and suffix) stays. */
+.pane-title__stem {
+  flex: 0 100 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-title__stem--short {
+  flex: none;
+  min-width: 0;
+}
+.pane-title__extension {
+  flex: none;
+}
+/* " (Preview)" / " (Changes)" give way first: the item's icon says the same. */
+.pane-title__suffix {
+  flex: 0 100000 auto;
+  /* Keeps its leading space (a flex item would drop it). */
+  white-space: pre;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-header__title--preview {
+  font-style: italic;
+}
+
+.pane-header__modified {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.pane-header__badge {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.pane-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0);
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.pane:hover .pane-header__actions,
+.pane--active .pane-header__actions,
+.pane-header__actions:focus-within {
+  opacity: 1;
+}
+
+.pane-header__tabs {
+  --fade: var(--space-8);
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  margin-left: calc(var(--space-4) * -1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* More tabs behind an edge: that edge fades out. */
+.pane-header__tabs[data-fade-start] {
+  mask-image: linear-gradient(to right, transparent, black var(--fade));
+}
+.pane-header__tabs[data-fade-end] {
+  mask-image: linear-gradient(to left, transparent, black var(--fade));
+}
+.pane-header__tabs[data-fade-start][data-fade-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade),
+    black calc(100% - var(--fade)),
+    transparent
+  );
+}
+.pane-header__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.pane-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* Natural width up to a cap: with many items the strip scrolls rather than squeezing tabs. */
+  flex: none;
+  max-width: 260px;
+  min-width: 72px;
+  padding: 0 var(--space-1) 0 var(--space-4);
+  color: var(--color-text-muted);
+  /* Same language as the tab bar, one size down: short hairline separators between quiet tabs. */
+  --separator: var(--color-border-strong);
+  background-image: linear-gradient(var(--separator), var(--separator));
+  background-size: 1px calc(var(--pane-header-height) / 2);
+  background-position: right center;
+  background-repeat: no-repeat;
+}
+.pane-tab:hover,
+.pane-tab:has(+ .pane-tab:hover),
+.pane-tab[aria-selected='true'],
+.pane-tab:has(+ .pane-tab[aria-selected='true']) {
+  --separator: transparent;
+}
+.pane-tab:hover {
+  background-color: var(--color-hover);
+  color: var(--color-text);
+}
+/* The shown item: the content's own surface, open into it. */
+.pane-tab[aria-selected='true'] {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  box-shadow:
+    inset 1px 0 0 var(--color-border),
+    inset -1px 0 0 var(--color-border);
+}
+.pane-tab__title {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pane-tab__close {
+  opacity: 0;
+}
+.pane-tab:hover .pane-tab__close,
+.pane-tab[aria-selected='true'] .pane-tab__close,
+.pane-tab__close:focus-visible {
+  opacity: 1;
+}
+
+.pane__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.pane__message {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+}
+
+/* ---- Drop zones ---- */
+.drop-zone {
+  position: absolute;
+  z-index: var(--z-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: var(--color-drop-zone);
+  box-shadow: inset 0 0 0 2px var(--color-drop-zone-border);
+  border-radius: var(--radius-sm);
+  transition:
+    left var(--duration-fast) var(--ease-out),
+    top var(--duration-fast) var(--ease-out),
+    width var(--duration-fast) var(--ease-out),
+    height var(--duration-fast) var(--ease-out);
+}
+
+.drop-zone__label {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-elevated);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 4px 12px -4px var(--color-shadow);
+}
+
+/* ---- Empty states ---- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(100%, 560px);
+  padding: var(--space-8);
+  text-align: center;
+}
+
+.empty-state__icon {
+  color: var(--color-text-faint);
+  margin-bottom: var(--space-1);
+}
+
+.empty-state__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
+.empty-state__body {
+  max-width: 44ch;
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  color: var(--color-text-muted);
+  line-height: var(--leading-normal);
+  text-wrap: pretty;
+}
+
+/* Two equal actions side by side; one action keeps its natural width. */
+.empty-state__actions {
+  display: grid;
+  grid-template-columns: repeat(var(--actions, 1), minmax(0, 1fr));
+  gap: var(--space-3);
+  width: 100%;
+}
+.empty-state__actions[data-count='1'] {
+  display: flex;
+  justify-content: center;
+}
+.empty-state__actions[data-count='2'],
+.empty-state__actions[data-count='3'] {
+  --actions: 2;
+}
+/* Three: the first (a terminal right away) across, the other two side by side below. */
+.empty-state__actions[data-count='3'] > :first-child {
+  grid-column: 1 / -1;
+}
+.empty-state__action {
+  height: 34px;
+  min-width: 0;
+  padding: 0 var(--space-4);
+}
+.empty-state__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.empty-state__keys {
+  margin-left: auto;
+  padding-left: var(--space-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  opacity: 0.72;
+}
+.empty-state__actions[data-count='1'] .empty-state__keys {
+  margin-left: var(--space-1);
+}
+.empty-state__hint {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-faint);
+  font-size: var(--text-sm);
+}
+
+@container pane-area (max-width: 460px) {
+  .empty-state__actions[data-count='2'] {
+    --actions: 1;
+  }
+}
+
+@container pane (max-width: 440px) {
+  .pane-header {
+    padding-left: var(--space-3);
+  }
+  .pane-header__tabs {
+    margin-left: calc(var(--space-3) * -1);
+  }
+  .pane-tab {
+    max-width: 180px;
+    padding-left: var(--space-3);
+  }
+}
+
+/* ---- Markdown: Source / Preview / Side by Side in the header (owner feedback 5) ---- */
+.markdown-switch {
+  display: inline-flex;
+  flex: none;
+  padding: var(--space-0);
+  border-radius: var(--radius-md);
+  background: var(--color-input-background);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.markdown-switch__option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: calc(var(--control-sm) - 2 * var(--space-0));
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.markdown-switch__option:hover {
+  color: var(--color-text);
+}
+/* In the tab bar (a pane without a header) the switch is icons only, so the tabs keep the room. */
+.pane-actions .markdown-switch__label {
+  display: none;
+}
+.pane-actions .markdown-switch__option {
+  padding: 0 var(--space-2);
+}
+.markdown-switch__option:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -1px;
+}
+.markdown-switch__option[aria-checked='true'] {
+  background: var(--color-elevated);
+  color: var(--color-text);
+  box-shadow:
+    0 0 0 1px var(--color-border-strong),
+    0 1px 2px var(--color-shadow);
+}
+/* Labels while there is room; icons (with tooltips) in narrower panes. */
+@container pane (max-width: 560px) {
+  .markdown-switch__label {
+    display: none;
+  }
+  .markdown-switch__option {
+    padding: 0 var(--space-2);
+  }
+}

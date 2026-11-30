@@ -1,0 +1,45 @@
+import type { MessageTree } from '../../types';
+
+export default {
+  app: {
+    about: 'About vTerminal',
+    services: 'Services',
+    hide: 'Hide vTerminal',
+    hideOthers: 'Hide Others',
+    showAll: 'Show All',
+  },
+  file: 'File',
+  edit: {
+    title: 'Edit',
+    undo: 'Undo',
+    redo: 'Redo',
+    cut: 'Cut',
+    copy: 'Copy',
+    paste: 'Paste',
+    selectAll: 'Select All',
+  },
+  view: {
+    title: 'View',
+    appearance: 'Appearance',
+    appearanceSystem: 'Follow System',
+    appearanceLight: 'Light',
+    appearanceDark: 'Dark',
+    language: 'Language',
+    languageSystem: 'System Language',
+    fullScreen: 'Toggle Full Screen',
+    devTools: 'Developer Tools',
+    explorer: 'Explorer',
+  },
+  editor: 'Editor',
+  pane: 'Pane',
+  terminal: 'Terminal',
+  window: {
+    title: 'Window',
+    minimize: 'Minimize',
+    zoom: 'Zoom',
+    front: 'Bring All to Front',
+    selectTab: 'Select Tab',
+    selectWorkspace: 'Select Workspace',
+  },
+  help: 'Help',
+} as const satisfies MessageTree;
