@@ -57,7 +57,11 @@ describe('snapshot parsing in pieces', () => {
       last = performance.now();
     })) as { serialized: string };
     expect(parsed.serialized === serialized).toBe(true);
-    // One JSON.parse of it takes several hundred milliseconds; the pieces stay far below.
-    expect(longest).toBeLessThan(100);
+    // One JSON.parse of the whole file blocks for several hundred milliseconds; every piece must
+    // stay far below that. Measured on the same machine, so a slow CI runner scales both.
+    const start = performance.now();
+    JSON.parse(content.toString('utf8'));
+    const whole = performance.now() - start;
+    expect(longest).toBeLessThan(Math.max(100, whole / 2));
   }, 120_000);
 });

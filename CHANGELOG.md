@@ -3,9 +3,21 @@
 User-facing changes of each release. Versions follow [semantic versioning](https://semver.org);
 the GitHub Release of each version carries the same entry.
 
-## [0.1.0] — 2026-12-01
+## [0.1.1] — 2026-12-01
 
-The first public release.
+The first release published on GitHub. The app is the same as 0.1.0 (its features are listed
+below); this version adds the release automation and the documentation.
+
+- **Releases**: every version is built by GitHub Actions on Apple silicon and published here as
+  `vTerminal-<version>-mac-arm64.zip` with its SHA-256; continuous integration runs typecheck,
+  lint, formatting and the unit and integration tests on every push.
+- **Documentation**: a rewritten README (English and Czech) with screenshots and install steps
+  for the not-notarized build, an architecture guide with diagrams, product requirements,
+  contributing, security and release guides.
+
+## 0.1.0 — 2026-11-30
+
+The first complete version (not published as a GitHub Release).
 
 - **Workspaces and splits**: workspaces for local folders and SSH hosts, tabs grouped under them,
   and a split layout per tab that holds terminals, editors, Markdown, image and PDF previews,
@@ -37,4 +49,4 @@ The first public release.
 - **Distribution**: an ad-hoc signed, not notarized Apple-silicon build as a zip on GitHub
   Releases, with its SHA-256.
 
-[0.1.0]: https://github.com/eLh0m3r0/vTerminal/releases/tag/v0.1.0
+[0.1.1]: https://github.com/eLh0m3r0/vTerminal/releases/tag/v0.1.1
