@@ -176,6 +176,10 @@ describe('claude-status-hook.sh', () => {
     for (const name of sessionFiles()) {
       expect(name).toMatch(/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}\.json$/);
     }
+    // An absent or non-string id never names a file after an error message.
+    expect(sessionFiles().filter((name) => name.length > 30 && !name.startsWith('xxx'))).toEqual(
+      [],
+    );
     // Nothing escaped the session folder.
     expect(readdirSync(dir).sort()).toEqual(['claude-limits', 'claude-status-hook.sh']);
   });

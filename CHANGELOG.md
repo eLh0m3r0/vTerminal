@@ -3,10 +3,15 @@
 User-facing changes of each release. Versions follow [semantic versioning](https://semver.org);
 the GitHub Release of each version carries the same entry.
 
-## [0.1.1] — 2026-12-01
+## [0.1.2] — 2026-12-01
 
-The first release published on GitHub. The app is the same as 0.1.0 (its features are listed
-below); this version adds the release automation and the documentation.
+The first release published on GitHub: the app of 0.1.0 (its features are listed below), one fix,
+the release automation and the documentation. (0.1.1 was tagged, but its build stopped at the
+fix below and it was never released.)
+
+- **Fix**: the opt-in Claude Code limits hook could save a session's limits under a file named
+  after a `plutil` error message on macOS versions before 26 when Claude Code reported no session
+  id; it now uses `unknown` as intended.
 
 - **Releases**: every version is built by GitHub Actions on Apple silicon and published here as
   `vTerminal-<version>-mac-arm64.zip` with its SHA-256; continuous integration runs typecheck,
@@ -49,4 +54,4 @@ The first complete version (not published as a GitHub Release).
 - **Distribution**: an ad-hoc signed, not notarized Apple-silicon build as a zip on GitHub
   Releases, with its SHA-256.
 
-[0.1.1]: https://github.com/eLh0m3r0/vTerminal/releases/tag/v0.1.1
+[0.1.2]: https://github.com/eLh0m3r0/vTerminal/releases/tag/v0.1.2

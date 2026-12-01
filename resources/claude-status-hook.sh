@@ -40,7 +40,10 @@ if [ -n "$in" ]; then
         printf '}\n'
       } >"$tmp" 2>/dev/null || exit 0
       # Session id: only [A-Za-z0-9._-], at most 80 characters, never empty or starting with a dot.
-      raw=$(/usr/bin/plutil -extract session_id raw -o - "$in" 2>/dev/null | head -n 1)
+      # A missing or non-string id is a plutil error; older plutil versions print that message on
+      # stdout, so only a successful extraction counts.
+      raw=$(/usr/bin/plutil -extract session_id raw -o - "$in" 2>/dev/null) || raw=
+      raw=$(printf '%s\n' "$raw" | head -n 1)
       id=$(printf '%s' "$raw" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_' | LC_ALL=C cut -c1-80)
       case "$id" in
         '') id=unknown ;;
