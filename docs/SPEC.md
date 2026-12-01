@@ -1,11 +1,13 @@
-# vTerminal — Product & Engineering Specification
+# vTerminal — product requirements
 
-Single-user macOS terminal workspace app. Personal tool for one developer who runs many
-projects and AI coding agents (Claude Code, Codex) side by side. Clean-room implementation:
-no code, assets or strings are taken from any other product.
+vTerminal is a single-user macOS terminal workspace for a developer who runs many projects and
+AI coding agents (Claude Code, Codex) side by side. It is a clean-room implementation: no code,
+assets or strings are taken from any other product.
 
-This document is the source of truth. If something here is wrong or impossible, change the
-spec in the same commit as the code and say why in the commit message.
+This document states what the app must do and the budgets it must meet; version 0.1 meets it,
+and items that are deliberately left for later are marked **deferred**. How it is built is in
+[ARCHITECTURE.md](ARCHITECTURE.md), how it looks in [DESIGN.md](DESIGN.md). When a requirement
+changes, this file changes in the same commit as the code.
 
 ## 1. Goals, in priority order
 
@@ -19,23 +21,22 @@ spec in the same commit as the code and say why in the commit message.
 Non-goals: Windows/Linux, mobile, cloud sync, accounts, plugins, built-in AI/LLM calls,
 auto-update, multi-user, collaboration.
 
-## 2. Decisions already made (do not reopen)
+## 2. Technology decisions
 
-| Topic | Decision |
-|---|---|
-| Platform | macOS only, arm64, macOS 14+ |
-| Shell | Electron (latest stable), `electron-vite`, TypeScript `strict` everywhere |
-| UI | React + Zustand, hand-written CSS with design tokens (CSS variables). No UI kit, no Tailwind |
-| Terminal | `@xterm/xterm` + WebGL renderer for visible terminals only; `node-pty` |
-| Editor | CodeMirror 6 (never Monaco), languages lazy-loaded |
-| Sessions | Own detached PTY daemon (`vtermd`), see §5 |
-| SSH | System OpenSSH binaries only (`ssh`), own SFTP v3 client over `ssh -s sftp` stdio. No `ssh2` library, the app never sees passwords or keys |
-| Search | Bundled ripgrep (`@vscode/ripgrep`) |
-| Git | System `git` CLI, read-only usage (status, show, diff) |
-| Languages | English + Czech, 100 % key parity, enforced by a test |
-| Tests | Vitest (unit/integration) + Playwright `_electron` (E2E) |
-| Packaging | `electron-builder` dir target, ad-hoc signed, installed to `/Applications/vTerminal.app` |
-| VCS | Local git repo, commit per finished milestone, no remote, never push |
+| Topic     | Decision                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Platform  | macOS only, arm64, macOS 14+                                                                                                               |
+| Shell     | Electron (45), `electron-vite`, TypeScript `strict` everywhere                                                                             |
+| UI        | React + Zustand, hand-written CSS with design tokens (CSS variables). No UI kit, no Tailwind                                               |
+| Terminal  | `@xterm/xterm` + WebGL renderer for visible terminals only; `node-pty`                                                                     |
+| Editor    | CodeMirror 6 (never Monaco), languages lazy-loaded                                                                                         |
+| Sessions  | Own detached PTY daemon (`vtermd`), see §5                                                                                                 |
+| SSH       | System OpenSSH binaries only (`ssh`), own SFTP v3 client over `ssh -s sftp` stdio. No `ssh2` library, the app never sees passwords or keys |
+| Search    | Bundled ripgrep (`@vscode/ripgrep`)                                                                                                        |
+| Git       | System `git` CLI, read-only usage (status, show, diff)                                                                                     |
+| Languages | English + Czech, 100 % key parity, enforced by a test                                                                                      |
+| Tests     | Vitest (unit/integration) + Playwright `_electron` (E2E)                                                                                   |
+| Packaging | `electron-builder` dir target, ad-hoc signed with the hardened runtime, shipped as a zipped `.app`                                         |
 
 ## 3. Window layout
 
@@ -76,11 +77,12 @@ auto-update, multi-user, collaboration.
 - **Tab** — `{id, title?, layout, activePaneId}`. One tab = one split layout.
 - **Layout** — n-ary split tree: `Split{direction: 'row'|'column', children[], sizes[]}` | `Pane`.
   Same-direction nested splits are always flattened. Sizes are fractions summing to 1.
-- **Pane** — `{id, items[], activeItemId}`. A pane holds a stack of items with a slim header.
-  With one item the header shows just its title; with several it shows item tabs.
-- **Item** — `terminal` | `editor` | `preview` (image/pdf) | `diff` | `search` | `settings`. A
-  Markdown file is an `editor` item with a `view` (`source` | `preview` | `split`) switched in
-  place; saved layouts with a separate Markdown `preview` item are migrated to that.
+- **Pane** — `{id, items[], activeItemId}`. A pane holds a stack of items. A pane alone in its
+  tab with one item has no header (the tab names it, its controls sit in the tab bar); in a
+  split, with several items or when zoomed it has a slim header with its title or item tabs.
+- **Item** — `terminal` | `editor` | `preview` (image/pdf) | `diff` | `search`. A Markdown file
+  is an `editor` item with a `view` (`source` | `preview` | `split`) switched in place. Settings
+  are not an item: they open as an app-level sheet (§3.5).
 
 All layout mutations are pure functions on the tree (split, close, move, resize, flatten,
 focus-neighbour) with exhaustive unit tests, including property-style tests for invariants
@@ -89,11 +91,10 @@ focus-neighbour) with exhaustive unit tests, including property-style tests for 
 ### 3.2 Left sidebar
 
 - Workspace list; each workspace expands to show its tabs. Active workspace's tabs are also in the top tab bar.
-- Per workspace, as a block (hairline and spacing between blocks, a quiet card with a colour
-  edge for the active one): colour avatar, the name on its own full-width line (tooltip: the full
-  path), and on a second line the git branch with a dot for uncommitted changes, SSH badge +
-  connection state, aggregated agent state and, when collapsed, the tab count. Compact density:
-  one line, the name wins and the rest shrinks to marks with tooltips. Idle tabs show no mark.
+- Per workspace, one line: colour tile, the name at full width (tooltip: the full path) and only
+  the marks that need attention — SSH connection state and the aggregated agent state. The git
+  branch lives in the status bar and the explorer header; a setting adds a compact branch and
+  dirty mark to the row. Idle tabs show no mark.
   Below the workspaces, the "Terminals" group (§3.1) with its own header and a New Terminal button
   (just the button while it is empty).
 - Per tab: title (user-renamed, else from its first terminal: the cwd folder name while the shell
@@ -179,7 +180,7 @@ Preview / Side by Side; ⇧⌘V Source ⇄ Preview, ⌥⌘V Side by Side; settin
 as", default Source; the view is remembered per file; explorer "Open Preview"). GFM, sanitised
 HTML, local images, syntax-highlighted code, live update from the buffer; the text editor stays
 mounted in every view, so saving, find, the unsaved state, banners and hot exit are identical;
-switching keeps the position by source line; in side by side the preview follows the editor.
+switching keeps the position by source line; in side by side the preview follows the editor (two-way scroll sync is **deferred**).
 **Preview** — images (png, jpg, gif, webp, avif, svg, ico;
 fit / 100 % / zoom, checkerboard background, dimensions shown); PDF (lazy-loaded viewer, page
 navigation, zoom). External links open in the default browser only on explicit click.
@@ -191,7 +192,8 @@ explorer context menu or a git badge.
 exclude; results grouped by file, streaming, cancellable, click opens at line). `⌘P` quick open
 (fuzzy file name match, recent files first). `⇧⌘P` command palette listing every command with its shortcut.
 
-**Settings** — opens as an item (not a modal), searchable, changes apply live. See §8.
+**Settings** — an app-level sheet over the window (not a tab), searchable, changes apply live,
+Escape closes it. See §8.
 
 ## 4. Terminal
 
@@ -222,10 +224,10 @@ exclude; results grouped by file, streaming, cancellable, click opens at line). 
 
 ### 4.1 Agent awareness (local only, no network, no hooks into user config)
 
-- Detect agent sessions by the status protocol they speak in-band (§14) and by foreground process
+- Detect agent sessions by the status protocol they speak in-band (§13) and by foreground process
   name (`claude`, `codex`, `gemini`, `aider`, `opencode`, configurable list). In SSH terminals the
   remote foreground process is unknown, so only in-band signals count there (status protocol,
-  OSC 9/777/99, bell); *done* comes from the protocol's exit report or the session ending.
+  OSC 9/777/99, bell); _done_ comes from the protocol's exit report or the session ending.
 - States: **working** (recent output activity), **waiting for input** (agent in foreground and quiet
   for a threshold, or bell / OSC 9 / OSC 777 / OSC 99 notification), **done** (agent exited),
   **idle**. State is shown on the pane header, the tab, the left sidebar and the Dock badge (count of
@@ -271,10 +273,10 @@ exclude; results grouped by file, streaming, cancellable, click opens at line). 
   title, exit status), subscribe to events; flow-control acks.
 - Lifetime: survives app quit and renderer/main crashes. Exits by itself when it has no sessions and no
   clients for 30 s. Snapshots of sessions whose content changed are written to disk shortly after
-output, on exit, on SIGTERM and on idle exit, so that
+  output, on exit, on SIGTERM and on idle exit, so that
   after a reboot the app recreates each terminal in its last cwd with the old scrollback above a
   "session restored" divider.
-- Quit behaviour (setting): *keep sessions running* (default) / *ask* / *end all sessions*.
+- Quit behaviour (setting): _keep sessions running_ (default) / _ask_ / _end all sessions_.
   Menu item "Quit and End All Sessions". Closing a tab/pane always ends its sessions (with a confirm
   when a foreground process other than the shell is running; setting to disable the confirm).
 - Upgrade path: on protocol mismatch the app offers "restart the session service" (ends sessions)
@@ -339,8 +341,8 @@ output, on exit, on SIGTERM and on idle exit, so that
   palettes), each defining UI colours, the 16+ ANSI terminal colours and editor syntax colours.
   "Follow system" with separately chosen light and dark themes. Custom themes: duplicate any theme,
   edit every token with live preview, import/export JSON.
-- Interface size: body text 14 px by default (range 11–20, presets Small 13 / Default 14 /
-  Large 16 at the top of Settings › Appearance; View › Zoom In / Out / Actual Interface Size,
+- Interface size: body text 13 px by default (range 11–20, presets Small 12 / Default 13 /
+  Large 15 at the top of Settings › Appearance; View › Zoom In / Out / Actual Interface Size,
   ⌃⌘= / ⌃⌘- / ⌃⌘0, distinct from terminal text zoom ⌘= / ⌘- / ⌘0). Text, spacing, icons,
   controls (≥ 24 px hit targets at the default), status bar and rows scale together; nothing a
   user must read is under 12 px at the default; text, secondary and tertiary text reach 4.5 : 1
@@ -377,19 +379,19 @@ output, on exit, on SIGTERM and on idle exit, so that
   against granting Full Disk Access unless needed.
 - E2E test asserts that a full session produces zero outbound requests / connections.
 
-## 10. Performance budgets (measured by automated tests on this machine, reported in the README)
+## 10. Performance budgets (asserted by `npm run perf` on the packaged app, reported in the README)
 
-| Metric | Budget |
-|---|---|
-| Cold start → first terminal prompt usable | ≤ 800 ms (packaged app, a bundle macOS has already verified; the first launch after (re)signing is reported separately) |
-| Reattach to 10 existing sessions | ≤ 500 ms after window shown |
-| Idle CPU (app + daemon, 5 idle terminals) | ≈ 0 % (< 0.5 % avg), no periodic timers/polling |
-| Memory, 1 workspace / 1 terminal, all processes | ≤ 350 MB (target 250) |
-| Extra memory per background terminal | ≤ 8 MB (all processes incl. the GPU process) |
-| Keystroke → echo latency | no perceptible lag; ≤ 1 frame overhead in our code |
-| `cat` of a 100 MB text file | UI stays responsive, `⌃C` reacts ≤ 200 ms, memory bounded |
-| Explorer: expand folder with 10 000 files | ≤ 150 ms to first paint, smooth scroll |
-| Initial renderer JS (before lazy chunks) | as small as practical; editor/markdown/pdf/settings are lazy chunks |
+| Metric                                          | Budget                                                                                                                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Cold start → first terminal prompt usable       | ≤ 800 ms (packaged app, a bundle macOS has already verified; the first launch after (re)signing is reported separately) |
+| Reattach to 10 existing sessions                | ≤ 500 ms after window shown                                                                                             |
+| Idle CPU (app + daemon, 5 idle terminals)       | ≈ 0 % (< 0.5 % avg), no periodic timers/polling                                                                         |
+| Memory, 1 workspace / 1 terminal, all processes | ≤ 350 MB (target 250)                                                                                                   |
+| Extra memory per background terminal            | ≤ 8 MB (all processes incl. the GPU process)                                                                            |
+| Keystroke → echo latency                        | no perceptible lag; ≤ 1 frame overhead in our code                                                                      |
+| `cat` of a 100 MB text file                     | UI stays responsive, `⌃C` reacts ≤ 200 ms, memory bounded                                                               |
+| Explorer: expand folder with 10 000 files       | ≤ 150 ms to first paint, smooth scroll                                                                                  |
+| Initial renderer JS (before lazy chunks)        | as small as practical; editor/markdown/pdf/settings are lazy chunks                                                     |
 
 ## 11. Quality bar and definition of done
 
@@ -403,10 +405,10 @@ output, on exit, on SIGTERM and on idle exit, so that
 - E2E isolation: every test run uses its own `VTERM_HOME`, its own daemon, and cleans up all
   processes it started (no stray `vtermd`, `sshd`, shells after the run).
 
-## 12. Repository layout (target)
+## 12. Repository layout
 
 ```
-docs/            SPEC.md, ARCHITECTURE.md, DESIGN.md
+docs/            SPEC.md, ARCHITECTURE.md, DESIGN.md, RELEASING.md, images/
 src/shared/      types, IPC contract, protocol, layout tree, i18n keys — no Node/DOM deps
 src/daemon/      vtermd
 src/main/        Electron main: window, ipc, services/{fs,git,search,ssh,sessions,settings,...}
@@ -418,24 +420,14 @@ native/vtnative/ tiny Node-API addon (peer uid, process cwd, Trash, xattrs, file
 tests/unit/      vitest; tests/integration/ (real daemon, sftp-server, sshd)
 tests/e2e/       playwright (_electron), fixtures, helpers (temp home, fake agents, sshd)
 tests/packaged/  packaged-app smoke tests; tests/perf/ performance budgets
-scripts/         build, native-module check, package
+scripts/         build, native-module check, package, public export, release notes
+.github/         CI and release workflows
 ```
 
-## 13. Milestones
+## 13. Attention and workflow requirements
 
-- **M1 Foundation** — scaffold, tooling, contracts, daemon, terminals in a split layout with
-  workspaces/tabs, persistence, theme + i18n infrastructure, security baseline, test harness,
-  packaging proof.
-- **M2 Features** (parallel tracks): explorer + local files; editor/previews/diff/search;
-  SSH + SFTP; settings/themes/keybindings/palette/agent awareness/menus.
-- **M3 Integration & hardening** — merge, cross-feature flows, performance budgets, privacy test,
-  accessibility, i18n completeness, design polish pass on real screenshots.
-- **M4 Release** — packaged app, smoke test of the package, install to `/Applications`, README
-  (EN + CS) with shortcuts, measured numbers and known limitations.
-
-## 14. Discovery-driven refinements (apply in M2/M3)
-
-Result of competitor research (Rex, cmux, Warp, Zed, iTerm2, VS Code). Priorities: P0 must, P1 should, P2 nice.
+From a study of how terminal workspaces and agent tools handle many parallel sessions.
+Priorities: P0 must, P1 should, P2 nice.
 
 - **P0 Attention model.** Agent state is shown in three places (pane header ring/badge, tab + sidebar
   row, Dock badge). Notifications fire only on a state _transition_, only for panes that are not
@@ -443,12 +435,13 @@ Result of competitor research (Rex, cmux, Warp, Zed, iTerm2, VS Code). Prioritie
   "unknown/idle" over a false "done"; debounce state changes so indicators never flicker.
 - **P0 "Next waiting agent"** command (`⌥⌘A` default) cycling through sessions that need input, plus
   an attention list (popover from the status bar / sidebar header) of waiting and recently finished sessions.
-- **P0 Status protocol first, heuristics second.** Verify empirically (capture escape sequences from the
-  locally installed `claude` and `codex` at their idle prompt, without sending any prompt) whether they
-  emit a program-status OSC (e.g. OSC 7501 "Program Status Protocol", OSC 9/99/777, title changes).
-  Support whatever is really emitted; fall back to the activity heuristics of §4.1. Document the findings.
-- **P0 Sidebar rows carry information**: git branch + dirty marker, aggregated agent state, SSH
-  connection state. `⌘1–9` selects tabs, `⌃1–9` selects workspaces.
+- **P0 Status protocol first, heuristics second.** Use what the agent really emits in-band
+  (OSC 7501 "Program Status Protocol", OSC 9/99/777); fall back to the activity heuristics of
+  §4.1. The captured behaviour of `claude` and `codex` is documented in ARCHITECTURE.md
+  (Appendix K, Agent awareness).
+- **P0 Sidebar rows carry the signals that need attention**: aggregated agent state and SSH
+  connection state (git branch and dirty marker optional). `⌘1–9` selects tabs, `⌃1–9` selects
+  workspaces.
 - **P0 Palette navigates too**: workspaces, tabs and open items are searchable in quick open / palette.
 - **P0 Restore is explicit**: a restored terminal clearly says "still running" (reattached) or
   "restored — previous process ended"; no ghost panes.
@@ -458,13 +451,13 @@ Result of competitor research (Rex, cmux, Warp, Zed, iTerm2, VS Code). Prioritie
   the remote path; dropping a local file onto an SSH terminal does not paste a local path — it shows a
   hint (drop on the explorer to upload).
 - **P1 Theme import**: Ghostty theme files and iTerm2 `.itermcolors` can be imported as custom themes.
-- **P1 `vterm` CLI** — **deferred, not in v1** (decided at release): `vterm open <path>[:line]`,
+- **P1 `vterm` CLI** — **deferred**: `vterm open <path>[:line]`,
   `vterm notify <text>`, `vterm status <working|waiting|done>` over a 0600 unix socket exported as
   `VTERM_SOCKET`. Agents already reach the app in-band (status protocol, OSC 9/777/99).
 - **P1 Undo toast** after explorer move/rename/trash-capable operations.
 - **P2** a Privacy panel in settings stating that the app makes no network requests, with live
   memory figures per process. A per-pane "running for 12 m" indicator for long commands is
-  **deferred, not in v1** (agent states show their age in the attention list; long commands
+  **deferred** (agent states show their age in the attention list; long commands
   announce their end with a notification).
 
 Explicitly out of scope: built-in AI chat, browser pane, voice input, worktree/agent orchestration,

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: Also run the Playwright end-to-end suite (hidden windows)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit and integration tests
+    # Apple silicon, like the only platform vTerminal supports.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Also builds the native addon and fetches the Electron binary (postinstall).
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npx vitest run
+
+  e2e:
+    name: End-to-end tests (manual)
+    # Not part of every push: see "Testing" in README.md.
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VTERM_E2E_HIDDEN: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run e2e

@@ -1,0 +1,78 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (scripts/export-public.mjs --tag, see docs/RELEASING.md) builds the app,
+# runs the checks and publishes a GitHub Release with the zipped .app and its SHA-256.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Version in package.json equals the tag
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "zip=vTerminal-$version-mac-arm64.zip" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx vitest run
+
+      # Builds and verifies (signature, hardened runtime, entitlements, fuses) the ad-hoc signed
+      # release app dist/mac-arm64/vTerminal.app; downloads the pinned Node.js runtime for the
+      # session service and checks it against its pinned SHA-256.
+      - name: Package
+        run: npm run package
+
+      # Developer ID signing and notarisation would go here; this build has neither (ad-hoc
+      # signature, not notarised). docs/RELEASING.md lists what adding them takes and the
+      # secrets it would need — none are configured.
+
+      - name: Zip and checksum
+        id: zip
+        env:
+          ZIP: ${{ steps.version.outputs.zip }}
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/mac-arm64/vTerminal.app "dist/$ZIP"
+          (cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256")
+          cat "dist/$ZIP.sha256"
+          echo "sha256=$(cut -d ' ' -f 1 "dist/$ZIP.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.version.outputs.zip }}
+          SHA256: ${{ steps.zip.outputs.sha256 }}
+        run: node scripts/release-notes.mjs "$VERSION" "$ZIP" "$SHA256" > dist/release-notes.md
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.version.outputs.zip }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/$ZIP" "dist/$ZIP.sha256" \
+            --verify-tag --title "vTerminal $VERSION" \
+            --notes-file dist/release-notes.md --generate-notes

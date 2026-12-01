@@ -8,13 +8,13 @@ builder `src/shared/themes/build.ts` (colours). Components use tokens only.
 
 ## Surfaces (separation by tone, not by lines)
 
-| surface | token | where | rule |
-|---|---|---|---|
-| work area | `--color-surface` | panes, terminals, editors, previews, the Settings content | the cleanest surface; the terminal background is the same tone |
-| pane header | `--color-pane-header` | pane headers, the active top tab | a hair off the work area (35 % towards chrome) |
-| chrome bars | `--color-chrome` | tab bar, title strip, status bar | 60 % of the way from the side panels to the work area: quiet strips, close to the work area |
-| side panels | `--color-sidebar` | workspaces sidebar, rail, explorer, the Settings nav | ≥ 2.5 L\* (CIE) below the work area; 4 when derived |
-| elevated | `--color-elevated` | palette, popovers, menus, toasts, dialogs, setting cards | floats on `--elevation-*` |
+| surface     | token                 | where                                                     | rule                                                                                        |
+| ----------- | --------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| work area   | `--color-surface`     | panes, terminals, editors, previews, the Settings content | the cleanest surface; the terminal background is the same tone                              |
+| pane header | `--color-pane-header` | pane headers, the active top tab                          | a hair off the work area (35 % towards chrome)                                              |
+| chrome bars | `--color-chrome`      | tab bar, title strip, status bar                          | 60 % of the way from the side panels to the work area: quiet strips, close to the work area |
+| side panels | `--color-sidebar`     | workspaces sidebar, rail, explorer, the Settings nav      | ≥ 2.5 L\* (CIE) below the work area; 4 when derived                                         |
+| elevated    | `--color-elevated`    | palette, popovers, menus, toasts, dialogs, setting cards  | floats on `--elevation-*`                                                                   |
 
 - Dark themes: side panels darker than the work area. Light themes: side panels greyer (darker)
   than the white/cream work area. Same rule, one derivation (`deriveSurfaces`): a palette's own
@@ -114,7 +114,7 @@ builder `src/shared/themes/build.ts` (colours). Components use tokens only.
   more panes — Zoom; they act on the active pane. Below 520 px of bar (`@container tab-bar`) they
   fold into "…".
 - **A header where it is needed**: in a split, with several items, for a zoomed pane, with the tab
-  bar hidden, or when Settings › Appearance › Pane headers is *Always* / *Always, compact*. It is
+  bar hidden, or when Settings › Appearance › Pane headers is _Always_ / _Always, compact_. It is
   slim (`--pane-header-height` 28): the title or the item tabs on the left (drag handle, double
   click zooms, right click menu), the "…" menu and close on the right (shown on the active or
   hovered pane and on keyboard focus). No split buttons are repeated there.
@@ -202,7 +202,7 @@ Saved layouts with the old Settings item are cleaned on load (`src/shared/state/
 - Overlays: transient pickers (palette, quick open, popovers, menus) stay overlays; app-level
   places (Settings) are sheets; workspace content (files, previews, diffs, search, terminals)
   stays in tabs and panes.
-- Look at it: `npm run screenshots` writes `docs/screenshots/polish/` (dark + light, cs: the
-  workbench, explorer, usage, settings, dialogs, empty state, the pane area before/after, and
-  one shot per theme) and the older sets under `docs/screenshots/redesign/`;
-  `VTERM_E2E_HIDDEN=1` keeps the windows invisible.
+- Look at it: `npm run screenshots` renders the app from fixture folders — the README images in
+  `docs/images/` (`tests/e2e/readme-screenshots.spec.ts`), and fuller review sets of every
+  screen, dialog and built-in theme in dark and light (`polish-screenshots.spec.ts` and the
+  other `*-screenshots.spec.ts`); `VTERM_E2E_HIDDEN=1` keeps the windows invisible.

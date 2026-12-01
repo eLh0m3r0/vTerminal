@@ -1,19 +1,317 @@
 # vTerminal architecture
 
-SPEC.md is the product truth; this file explains how the app is built (M1 foundation + the merged
-M2a explorer, M2b editor/previews/search and M2c SSH tracks) and where new work plugs in. Keep it
-current when you add a seam.
+How vTerminal is built, for a reader who has not seen the code. The first part explains the
+moving pieces and why they are arranged this way; the appendices are the contributor reference —
+where each seam is and how to extend it. [SPEC.md](SPEC.md) states what the product must do,
+[DESIGN.md](DESIGN.md) how it looks.
 
-## 1. Process model
+## 1. Overview
 
+vTerminal is an Electron app with one unusual piece: the terminals do not live in the app. They
+live in `vtermd`, a small detached session service, so that closing the window, quitting or a
+crash never ends a shell or an agent running in it.
+
+```mermaid
+flowchart LR
+  subgraph app["vTerminal.app — Electron 45"]
+    direction LR
+    R["Renderer<br/>React 19 · Zustand · xterm.js · CodeMirror 6<br/><i>sandboxed, no Node, strict CSP</i>"]
+    P["Preload<br/>exposes the typed IPC contract only"]
+    M["Main process<br/>window · menus · IPC handlers<br/>settings / state · PathAccess<br/>LocalHost · SshHost · git · ripgrep"]
+    R <-->|"window.vterm"| P
+    P <-->|"validated IPC"| M
+  end
+  subgraph daemon["vtermd — bundled Node.js runtime"]
+    D["session registry<br/>headless xterm.js per session<br/>snapshots · flow control"]
+  end
+  PTY["PTYs: login shells,<br/>agents, TUIs"]
+  SSH["ssh ControlMaster<br/>per host"]
+  SFTP["SFTP client<br/>over ssh -s sftp"]
+  M <-->|"unix socket 0600,<br/>length-prefixed frames"| D
+  D --> PTY
+  PTY -. "ssh -tt for SSH terminals" .-> SSH
+  M --> SFTP --> SSH
 ```
-┌────────────── vTerminal.app (Electron 45) ───────────────┐        ┌──────── vtermd ────────┐
-│ main (src/main)          preload (src/preload)  renderer │  unix  │ bundled Node.js        │
-│  settings/state stores   window.vterm (typed    React +  │ socket │ (Resources/runtime)    │
-│  LocalHost, sessions ◄──►  contract only)  ◄──► Zustand  │◄──────►│ owns all PTYs          │
-│  security, menu, IPC     sandboxed, CJS          sandboxed│ 0600   │ @xterm/headless/session│
-└──────────────────────────────────────────────────────────┘        └────────────────────────┘
+
+| Piece    | Runs as                                                                                 | Trusted with                                                                               | Code              |
+| -------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------- |
+| Renderer | Chromium renderer, `sandbox: true`, context isolation, origin `app://vterminal`         | Nothing: it may only call the IPC contract; every argument is schema-checked in main       | `src/renderer`    |
+| Preload  | Sandboxed preload (CommonJS)                                                            | Exposes exactly the IPC contract as `window.vterm`, plus the path of a dropped `File`      | `src/preload`     |
+| Main     | Electron main process                                                                   | All file system, git, search and SSH work; persistence; native menus and dialogs           | `src/main`        |
+| vtermd   | Official Node.js build shipped in `Resources/runtime/node` (pinned version and SHA-256) | Owns every PTY; keeps a headless terminal per session; writes snapshots                    | `src/daemon`      |
+| vtnative | Node-API addon (C / Objective-C)                                                        | `getpeereid`, a process's cwd and foreground group, Trash with undo, xattrs and file flags | `native/vtnative` |
+| Shared   | Plain TypeScript, no Node / DOM / Electron imports (lint-enforced)                      | Schemas, IPC contract, protocol, layout tree, i18n, themes                                 | `src/shared`      |
+
+Why a separate runtime for the daemon: the app binary's `runAsNode` fuse is off, so
+`ELECTRON_RUN_AS_NODE=1 vTerminal -e …` starts the app and never runs a script under vTerminal's
+identity and privacy grants. The daemon therefore needs its own Node.js; it is downloaded once at
+packaging time, checked against a pinned SHA-256 and signed with the hardened runtime.
+
+## 2. A keystroke, end to end
+
+```mermaid
+sequenceDiagram
+  participant X as xterm.js (renderer)
+  participant C as TerminalController
+  participant M as main: SessionService
+  participant D as vtermd
+  participant S as shell (PTY)
+  X->>C: onData("l")
+  C->>M: sessions.write(id, "l") — fire-and-forget IPC
+  M->>D: data frame [id, bytes]
+  D->>S: write to PTY
+  S-->>D: echo "l"
+  D->>D: feed its headless terminal
+  D-->>M: data frame [id, bytes]
+  M-->>X: sessions.data event
+  X->>X: parse and render
+  X->>M: sessions.ack(id, bytes) after parsing
+  M->>D: ack — the PTY is paused above 1 MiB unacknowledged, resumed below 256 KiB
 ```
+
+- Input goes through `TerminalController.input` in every case (typing, paste, drops), so it can
+  be held while a terminal is still being created or reattached (≤ 1 MiB, sent once, in order).
+  Input held across a lost daemon connection is only delivered if the session is still the same
+  process (same pid and start time) — never to a new shell that might show a password prompt.
+- Output is acknowledged only after xterm.js has _parsed_ it. The daemon pauses the PTY above
+  1 MiB unacknowledged per client (or 4 MiB unparsed in its own headless terminal) and resumes
+  below 256 KiB; a vanished client never leaves a session paused. That is why `cat` of 100 MB
+  keeps the window responsive and ⌃C stops the output within milliseconds.
+- Terminal queries (device attributes, cursor position, OSC 10/11 colours) are answered by the
+  attached window; with no window attached the daemon's headless terminal answers, so
+  background sessions never stall on a query.
+- Echo latency is measured inside the renderer (keydown → DOM mutation) by the performance suite.
+
+## 3. Attach and reattach
+
+```mermaid
+sequenceDiagram
+  participant R as renderer
+  participant M as main
+  participant D as vtermd
+  R->>M: sessions.open(id, cwd, cols, rows)
+  M->>D: hello(protocol) — started on demand if no daemon runs
+  D-->>M: welcome(build id)
+  M->>D: info(id)
+  alt session runs
+    D-->>M: info → origin "existing"
+  else not found
+    M->>D: create(id, shell, env [, restore from snapshot])
+    D-->>M: created → origin "created" or "restored"
+  end
+  M->>D: attach(id)
+  D-->>M: snapshot frames (screen, scrollback, modes, cursor), with backpressure
+  D-->>M: attach result, then every later byte as data frames, in order
+  M-->>R: AttachResult + origin
+  R->>R: fresh xterm.js, write snapshot in chunks, then the live stream
+```
+
+- **The snapshot** is a serialisation of the daemon's headless xterm.js extended to the full
+  terminal state: both buffers with cursors, saved cursor, scroll region, origin and mouse modes,
+  charsets, tab stops, cursor style, hyperlinks, title stack and colours a program changed. A unit
+  test round-trips 200 random screens cell by cell. Snapshots of one session are serialised one at
+  a time and in slices, so a 10 000-line truecolour session never delays the echo of the others.
+- **The window reattaches lazily**: a terminal is attached the first time it is shown and stays
+  attached; sessions in tabs never shown cost nothing in the renderer.
+- **After a quit or crash** the daemon is still running; the next start reattaches every terminal
+  and labels it "still running — reattached".
+- **After a reboot** the processes are gone, but the daemon wrote snapshots (shortly after
+  output, on exit, on SIGTERM and on idle exit). `create` with a restore request replays the
+  snapshot, adds a "session restored" divider, resets every mode a full-screen program may have
+  left, and starts a new shell in the last folder.
+- **Sessions no layout shows** (a crash before the layout was saved, an unreadable `state.json`)
+  are never ended by the app: they appear in a "Recovered sessions" workspace, SSH ones in one
+  per host.
+- **Version changes**: the handshake carries a protocol version and a build id (app version +
+  hash of the daemon bundle + runtime path). A daemon of another build is offered for "Restart
+  Session Service" (terminals come back from snapshots) or kept for now.
+
+## 4. Path-access model
+
+What it protects: every file operation the main process performs for the window must be one the
+user asked for. Content the app merely displays — terminal output from any program or remote
+host, Markdown of an untrusted repository, remote listings, drag payloads — and plain renderer
+bugs must never steer main to a path outside what the user opened. (It is not a boundary against
+a renderer that runs arbitrary script: that renderer could type into a shell. It is what keeps
+every _file_ operation of main exactly as narrow as the user's intent.)
+
+The rules, all enforced in main:
+
+- **Canonical paths only.** Every path in every IPC schema is `v.canonicalPath()`
+  (`src/shared/schema.ts`): absolute, no NUL, no empty / `.` / `..` segment, no trailing slash.
+  A unit test fails if an IPC service file uses the lenient `absolutePath()` (kept for persisted
+  files). After that, "inside the root" is a prefix test on the workspace's own POSIX paths —
+  for SSH workspaces the _remote_ paths. The renderer normalises what people and programs type
+  or print (OSC 7 cwd, the SSH folder field) with `normalizePath` before sending it.
+- **Roots**: only `local` and `ssh` workspaces have one (`fileRootOf`); a terminal-only
+  `sessions` workspace has none, so PathAccess answers `no-folder` for everything that needs a
+  root and only grants make files readable there. Over-broad roots (`state/broadRoots.ts`: `/`,
+  the data volume, `~`, folders above it, top-level folders; remotely `/`) are allowed after a
+  one-time native confirmation when the workspace is added — never created implicitly. They are
+  recognised by identity, not spelling: locally `services/workspaceRoots.ts` (realpath(3) for the
+  on-disk case, firmlinked `/System/Volumes/Data/…` shortened, device + inode against `/`, the
+  data volume, `~` and its ancestors), remotely `ssh.resolveFolder` (SFTP realpath, a link to `/`
+  is `/`); the canonical path is the root, so another spelling focuses the existing workspace.
+- **`PathAccess`** (`src/main/services/access/pathAccess.ts`) is the one place that decides:
+  - _reading_ (explorer listings, documents, `HEAD`, images, search, quick-open lists): at or
+    below the workspace root, following symlinks wherever they point — or a granted file;
+  - _changing the tree_ (create, rename, delete, Undo of a delete or a Replace, move sources,
+    copy/import targets): also
+    the **real** folder that changes (realpath through the workspace's Host) must lie inside the
+    root's real path. A symlinked folder that points elsewhere can be browsed and copied from,
+    never written through; a symlink entry itself is renamed/removed as the link. Real paths
+    compare exactly (macOS `realpath` returns the on-disk case), so case variants can only be
+    refused, never let through;
+  - _import sources_ (Finder drops, Finder clipboard, drags from another local workspace):
+    granted, or inside a local workspace root;
+  - _downloads_ (`export`): only into the folder the user picked in main's own download sheet
+    (`pickDownloadFolder`), once per pick;
+  - _Reveal in Finder_ and Finder file-clipboard writes: only local workspace entries or granted
+    files.
+- **Grants** (`access/grants.ts`) are main-issued and are the only way a file outside every root
+  becomes usable: main records one when such a path reaches it through a trusted channel —
+  a Finder drop (the preload resolves the `File` and reports the path to main synchronously on
+  `FILES_GRANT_CHANNEL`; page script cannot fabricate a disk-backed `File`), Finder's file
+  clipboard read by main, a ⌘-clicked terminal path main confirmed to be an existing regular file
+  (`documents.openLink`), and hot-exit backups (stored only for usable paths). A grant covers that
+  file, never its folder; a granted _markdown_ file additionally lets its preview show images in
+  its own folder and at most two folders below (`img/`, `docs/images/`). Grants persist
+  in `<VTERM_HOME>/grants.json` (written only by main, newest 2000 kept) so restored tabs and
+  recent files keep working. Markdown links to files outside the root are _not_ a trusted
+  channel: they show "outside the workspace".
+- **Opening with the default app** (`explorer.openDefault`, `documents.openWithDefaultApp`) is a
+  read plus a native confirmation when the target may run code (`access/launchable.ts`: bundles,
+  scripts Terminal runs, launchers, installers, any executable file, Finder aliases, folders that
+  are or may be bundles) — judged on what a symlink _resolves to_, whoever wrote or renamed it.
+- Temp and backup siblings of saves and Replaces (`tempSibling`: `.<name>.<hex>.vterm-tmp|old`)
+  are made by main next to a target that already passed these checks, never named by the
+  renderer; `isWorkInProgressName` keeps the `.vterm-tmp` ones out of explorer listings, change
+  events, search results and quick-open lists. A `.vterm-old` backup holds the user's original
+  and is never hidden (`isReplaceBackupName`; see Appendix G for its repair).
+- `filesExist` (hover over terminal paths) answers only booleans and grants nothing; sessions may
+  start in any (canonical) cwd — that is what a terminal is for.
+
+## 5. Persistence
+
+Everything lives in one folder, `~/Library/Application Support/vTerminal/` (`VTERM_HOME`
+overrides it; `npm run dev` uses `vTerminal-dev`, tests a temp folder each).
+
+| File                         | Written by                        | Contents                                                                                                       |
+| ---------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `settings.json`              | main (and the user, by hand)      | Settings; watched and applied live; unknown keys preserved; invalid values fall back to defaults with a notice |
+| `state.json`                 | main, debounced from the renderer | Workspaces, tabs, split layouts, sidebar sizes, window bounds, explorer state, recent files                    |
+| `sessions/<id>.json`         | vtermd                            | Terminal snapshots (one JSON metadata line + raw UTF-8), at most 20 000 rows of scrollback                     |
+| `backups/`                   | main                              | Unsaved editor text (hot exit), newest write per document wins                                                 |
+| `grants.json`                | main only                         | Files outside every workspace that reached main through a trusted channel                                      |
+| `session-origins.json`       | main                              | Host, remote folder and tmux of each SSH session, so a recovered one stays on its host                         |
+| `replace-journal.json`       | main                              | SFTP Replace swaps in flight, repaired on the next connection                                                  |
+| `logs/`, `run/`, `Chromium/` | main, vtermd                      | Size-capped logs, sockets, the browser engine's own data                                                       |
+
+- **Atomic writes**: every file goes through a temp file and `rename` next to its target (a
+  symlinked file stays a link and its target is written); a write still in flight is flushed
+  synchronously at quit.
+- **Versioned schemas**: `settings.json` and `state.json` carry a version with migrations. A
+  corrupt file is moved aside (`*.corrupt-<time>`) and defaults are used, with a visible notice;
+  a repairable one is repaired and the original kept next to it. User state is never lost
+  silently.
+- **Snapshots** are written asynchronously and in order per session, only for sessions whose
+  content changed; a snapshot that cannot be read or replayed is moved aside, the session starts
+  fresh and the app says so.
+
+## 6. Test strategy
+
+The aim is that every user-visible flow is driven end to end against the real app, and every
+piece of logic is covered where it is cheapest to cover.
+
+| Layer       | Tool                                                     | What it runs against                                                                                                                                         |
+| ----------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unit        | Vitest (`tests/unit`)                                    | Pure logic in `src/shared` (layout tree with property-based tests, schemas, parsers, themes, i18n parity) and main-process services against temp folders     |
+| Integration | Vitest (`tests/integration`)                             | A real `vtermd` process; the SFTP client against the system `sftp-server`; a throw-away user-level `sshd`; shell integration on bash 3.2 and 5, zsh and fish |
+| End to end  | Playwright `_electron` (`tests/e2e`)                     | The built app with its own temp app folder, own daemon and controlled zsh config; terminal contents read from xterm's DOM renderer                           |
+| Packaged    | Playwright and plain process launches (`tests/packaged`) | The packaged release and inspectable builds: signature, fuses, `--inspect` refused, `ELECTRON_RUN_AS_NODE` ignored, a command through the session service    |
+| Performance | Playwright (`tests/perf`)                                | The packaged build: cold start, reattach, echo latency, memory, idle CPU, floods — each asserted against a budget                                            |
+
+- **Isolation**: each run gets a tag; temp app folders are `/tmp/vte-<tag>-*`, and the global
+  teardown fails the run if a daemon of this run is still alive. A per-test fixture quits apps
+  and ends daemons a failed test left behind. Tests never touch the real app data, `~/.ssh`, the
+  real clipboard (an in-memory one is installed) or the user's Claude Code / Codex logs.
+- **No sleeps for effects**: waits are event-driven; latencies are timed inside the renderer.
+- **Hidden windows**: `VTERM_E2E_HIDDEN=1` creates every window with `show: false`, hides the
+  Dock icon and turns background throttling off, so the page renders and screenshots match a
+  visible window, while nothing appears on screen or takes focus.
+- **Test seams in shipped code** are listed in one module (`src/main/testSeams.ts`) and are
+  inert unless `VTERM_E2E=1` is set and the app is unpackaged.
+- **Retries**: the end-to-end project runs four app windows in parallel with one retry per test.
+  Over 13 full runs, about one test in 300 failed once (pointer- or focus-driven ones, a
+  different one each time, each passing on its own); retried tests are reported as flaky.
+- **CI** runs typecheck, lint, formatting and both Vitest projects on an Apple-silicon runner for
+  every push; the end-to-end suite can be run there on demand.
+
+Details and helpers: [Appendix F](#appendix-f-tests-and-helpers).
+
+## Appendices
+
+Contributor reference: where each part lives and the rules that keep it consistent.
+
+## Appendix A. Repository map
+
+| Path                                         | What                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/schema.ts`                       | Tiny validator with type inference; used for IPC args, protocol, persisted files                                                                                                                                                                                                                                                                                                         |
+| `src/shared/ipc/`                            | IPC contract: `define.ts` (building blocks), `services/*.ts` (one file per service), `contract.ts` (the list)                                                                                                                                                                                                                                                                            |
+| `src/shared/protocol/`                       | vtermd framing (`frames.ts`), messages (`messages.ts`), data-dir layout (`paths.ts`)                                                                                                                                                                                                                                                                                                     |
+| `src/shared/layout/`                         | Pure split-tree operations + geometry + persisted schema (88 unit/property tests)                                                                                                                                                                                                                                                                                                        |
+| `src/shared/items/`                          | Persisted props schema per pane item type (one file each)                                                                                                                                                                                                                                                                                                                                |
+| `src/shared/settings/`                       | Settings definitions per group (`definitions/*.ts`), resolution, versioning                                                                                                                                                                                                                                                                                                              |
+| `src/shared/state/schema.ts`                 | `state.json` schema, repair, version + migrations                                                                                                                                                                                                                                                                                                                                        |
+| `src/shared/commands/`                       | Command descriptors per feature (`definitions/*.ts`), keybinding parser/matcher                                                                                                                                                                                                                                                                                                          |
+| `src/shared/i18n/`                           | Translator, typed keys, dictionaries `locales/{en,cs}/<feature>.ts`                                                                                                                                                                                                                                                                                                                      |
+| `src/shared/themes/`                         | Theme type (UI tokens, 16 ANSI + terminal specials, syntax), built-ins, CSS variables                                                                                                                                                                                                                                                                                                    |
+| `src/shared/host/types.ts`                   | The `Host` abstraction (fs / exec / spawnTerminal / capabilities)                                                                                                                                                                                                                                                                                                                        |
+| `src/shared/terminal/`                       | Terminal env sanitising, shell launch + integration, OSC 7/133 parsers                                                                                                                                                                                                                                                                                                                   |
+| `src/main/services/`                         | `settings/`, `state/`, `sessions/` (daemon bridge), `hosts/` (`LocalHost`, shared copy engine `treeCopy.ts`), `fs/` (explorer service, transfers, `RootWatchers`), `git/`, `documents/` (files, backups, `vterm-file:`), `search/` (ripgrep, quick-open lists), `ssh/`, `persistence/`                                                                                                   |
+| `src/main/testSeams.ts`                      | The only test seams in shipped code (inert unless `VTERM_E2E=1` and unpackaged)                                                                                                                                                                                                                                                                                                          |
+| `src/renderer/store/`                        | Zustand stores: `workspace` (persisted UI state), `sessions`, `settings`, `ui` (transient)                                                                                                                                                                                                                                                                                               |
+| `src/renderer/commands/`                     | Renderer command registry, `when` context, keyboard dispatcher, core handlers                                                                                                                                                                                                                                                                                                            |
+| `src/renderer/items/`                        | Item-type registry (`registry.ts`) and registrations (`index.ts`)                                                                                                                                                                                                                                                                                                                        |
+| `src/renderer/workbench/`                    | Cross-feature actions (`actions.ts`), open-item/open-file API (`open.ts`), error reporting                                                                                                                                                                                                                                                                                               |
+| `src/renderer/features/*`                    | One folder per feature (workspaces, tabs, panes, terminal, explorer, editor, …)                                                                                                                                                                                                                                                                                                          |
+| `resources/shell-integration/`               | zsh/bash/fish scripts (OSC 7 + OSC 133), shipped as real files. zsh: ZDOTDIR redirection, the user's `.zshenv` sourced at top level ($0 via POSIX_ARGZERO), hooks registered at the first prompt after the user's, plus a line-editor `line-init` hook (add-zle-hook-widget) that re-adds them when a `.zshrc` replaced the hook lists and emits 133;B when a theme rebuilt PS1 after us |
+| `tests/{unit,integration,e2e,packaged,perf}` | Vitest unit + integration, Playwright `_electron` suites                                                                                                                                                                                                                                                                                                                                 |
+
+## Appendix B. IPC contract
+
+One typed map, used by main (handlers), preload (bridge) and renderer (types).
+
+```ts
+// src/shared/ipc/services/example.ts
+export const exampleService = defineService(
+  'example',
+  {
+    stat: invoke(v.canonicalPath()).returns<FileStat>(), // request/response, envelope { ok, value | error }
+    ping: send(v.string({ max: 100 })), // fire-and-forget (hot paths)
+  },
+  {
+    changed: event<[path: string]>(), // main → renderer
+  },
+);
+```
+
+1. Add the file under `src/shared/ipc/services/`, then **one line** in `contract.ts`.
+2. In main: `registerService('example', impl, checkSender, logger)` (see `src/main/index.ts`). Arguments
+   are validated against the schemas before `impl` runs; invalid calls are logged and answered with
+   `{ ok: false, error: { code: 'invalid-arguments' } }`. Throw `IpcError(code, message)` for typed errors.
+3. In the renderer: `await call(bridge.example.stat(path))` (`src/renderer/ipc.ts` unwraps the envelope
+   and throws `IpcCallError` with `.code`); events: `bridge.example.on('changed', fn)` returns an unsubscribe.
+4. Emit from main with `emitEvent(webContents, 'example', 'changed', path)` (typed).
+
+Rules: validate everything (`v.canonicalPath()` for every path, sizes, enums); never accept a path
+the renderer could use to escape (file content goes through main services / a custom protocol with
+path checks, see §4); binary data as `Uint8Array` (`v.uint8Array()`).
+
+## Appendix C. Processes and the session protocol
+
+### Processes
 
 - **main** — window, native menu, IPC handlers (validated, sender-checked), persistence
   (`settings.json`, `state.json`), `Host` implementations, the daemon client. `src/main/index.ts` wires it.
@@ -32,10 +330,10 @@ current when you add a seam.
   node-pty in `Resources/daemon/` — so the app binary's RunAsNode fuse is off. In development
   and E2E the Electron binary in node mode runs it (dev Electron has no fuses flipped). Built
   separately by `scripts/build-daemon.mjs` (self-contained CJS, `out/daemon/vtermd.js`; packaging
-  stages it with node-pty as `pty/`). The daemon *process* gets an allowlisted environment
-  (`daemonEnv`: PATH, HOME, USER, LOGNAME, TMPDIR, LANG, LC_*, TZ) and `--openssl-config=/dev/null`
-  — Node would otherwise honour NODE_*, OPENSSL_CONF/OPENSSL_MODULES (an OpenSSL provider dylib,
-  loadable under `disable-library-validation`), SSL_CERT_*, UV_* — while every shell gets the
+  stages it with node-pty as `pty/`). The daemon _process_ gets an allowlisted environment
+  (`daemonEnv`: PATH, HOME, USER, LOGNAME, TMPDIR, LANG, LC__, TZ) and `--openssl-config=/dev/null`
+  — Node would otherwise honour NODE__, OPENSSL_CONF/OPENSSL_MODULES (an OpenSSL provider dylib,
+  loadable under `disable-library-validation`), SSL_CERT__, UV__ — while every shell gets the
   user's full environment explicitly in its `create` request. `disable-library-validation`
   cannot be dropped with ad-hoc signing: library validation then demands the same Team ID, which
   ad-hoc signatures do not have (verified: vtnative.node is refused). Main refuses to start with
@@ -57,122 +355,7 @@ current when you add a seam.
 
 `src/shared` has no Node/DOM/Electron imports (lint-enforced) and is used by all of the above.
 
-## 2. Repository map
-
-| Path | What |
-|---|---|
-| `src/shared/schema.ts` | Tiny validator with type inference; used for IPC args, protocol, persisted files |
-| `src/shared/ipc/` | IPC contract: `define.ts` (building blocks), `services/*.ts` (one file per service), `contract.ts` (the list) |
-| `src/shared/protocol/` | vtermd framing (`frames.ts`), messages (`messages.ts`), data-dir layout (`paths.ts`) |
-| `src/shared/layout/` | Pure split-tree operations + geometry + persisted schema (88 unit/property tests) |
-| `src/shared/items/` | Persisted props schema per pane item type (one file each) |
-| `src/shared/settings/` | Settings definitions per group (`definitions/*.ts`), resolution, versioning |
-| `src/shared/state/schema.ts` | `state.json` schema, repair, version + migrations |
-| `src/shared/commands/` | Command descriptors per feature (`definitions/*.ts`), keybinding parser/matcher |
-| `src/shared/i18n/` | Translator, typed keys, dictionaries `locales/{en,cs}/<feature>.ts` |
-| `src/shared/themes/` | Theme type (UI tokens, 16 ANSI + terminal specials, syntax), built-ins, CSS variables |
-| `src/shared/host/types.ts` | The `Host` abstraction (fs / exec / spawnTerminal / capabilities) |
-| `src/shared/terminal/` | Terminal env sanitising, shell launch + integration, OSC 7/133 parsers |
-| `src/main/services/` | `settings/`, `state/`, `sessions/` (daemon bridge), `hosts/` (`LocalHost`, shared copy engine `treeCopy.ts`), `fs/` (explorer service, transfers, `RootWatchers`), `git/`, `documents/` (files, backups, `vterm-file:`), `search/` (ripgrep, quick-open lists), `ssh/`, `persistence/` |
-| `src/main/testSeams.ts` | The only test seams in shipped code (inert unless `VTERM_E2E=1` and unpackaged) |
-| `src/renderer/store/` | Zustand stores: `workspace` (persisted UI state), `sessions`, `settings`, `ui` (transient) |
-| `src/renderer/commands/` | Renderer command registry, `when` context, keyboard dispatcher, M1 handlers |
-| `src/renderer/items/` | Item-type registry (`registry.ts`) and registrations (`index.ts`) |
-| `src/renderer/workbench/` | Cross-feature actions (`actions.ts`), open-item/open-file API (`open.ts`), error reporting |
-| `src/renderer/features/*` | One folder per feature (workspaces, tabs, panes, terminal, explorer, editor, …) |
-| `resources/shell-integration/` | zsh/bash/fish scripts (OSC 7 + OSC 133), shipped as real files. zsh: ZDOTDIR redirection, the user's `.zshenv` sourced at top level ($0 via POSIX_ARGZERO), hooks registered at the first prompt after the user's, plus a line-editor `line-init` hook (add-zle-hook-widget) that re-adds them when a `.zshrc` replaced the hook lists and emits 133;B when a theme rebuilt PS1 after us |
-| `tests/{unit,integration,e2e,packaged,perf}` | Vitest unit + integration, Playwright `_electron` suites |
-
-## 3. IPC contract
-
-One typed map, used by main (handlers), preload (bridge) and renderer (types).
-
-```ts
-// src/shared/ipc/services/example.ts
-export const exampleService = defineService('example', {
-  stat: invoke(v.canonicalPath()).returns<FileStat>(),  // request/response, envelope { ok, value | error }
-  ping: send(v.string({ max: 100 })),                   // fire-and-forget (hot paths)
-}, {
-  changed: event<[path: string]>(),                     // main → renderer
-});
-```
-
-1. Add the file under `src/shared/ipc/services/`, then **one line** in `contract.ts`.
-2. In main: `registerService('example', impl, checkSender, logger)` (see `src/main/index.ts`). Arguments
-   are validated against the schemas before `impl` runs; invalid calls are logged and answered with
-   `{ ok: false, error: { code: 'invalid-arguments' } }`. Throw `IpcError(code, message)` for typed errors.
-3. In the renderer: `await call(bridge.example.stat(path))` (`src/renderer/ipc.ts` unwraps the envelope
-   and throws `IpcCallError` with `.code`); events: `bridge.example.on('changed', fn)` returns an unsubscribe.
-4. Emit from main with `emitEvent(webContents, 'example', 'changed', path)` (typed).
-
-Rules: validate everything (`v.canonicalPath()` for every path, sizes, enums); never accept a path
-the renderer could use to escape (file content goes through main services / a custom protocol with
-path checks, see "Path access" below); binary data as `Uint8Array` (`v.uint8Array()`).
-
-### Path access
-
-What it protects: every file operation main performs for the renderer must be one the user asked
-for. Content the app merely displays — terminal output from any program or remote host, markdown
-of an untrusted repository, remote listings, drag payloads — and plain renderer bugs must never
-steer main to a path outside what the user opened. (It is not a boundary against a renderer that
-runs arbitrary script: that renderer could type into a shell. It is what keeps every *file*
-operation of main exactly as narrow as the user's intent.)
-
-- **Canonical paths only.** Every path in every IPC schema is `v.canonicalPath()`
-  (`src/shared/schema.ts`): absolute, no NUL, no empty / `.` / `..` segment, no trailing slash.
-  A unit test fails if an IPC service file uses the lenient `absolutePath()` (kept for persisted
-  files). After that, "inside the root" is a prefix test on the workspace's own POSIX paths —
-  for SSH workspaces the *remote* paths. The renderer normalises what people and programs type
-  or print (OSC 7 cwd, the SSH folder field) with `normalizePath` before sending it.
-- **Roots**: only `local` and `ssh` workspaces have one (`fileRootOf`); a terminal-only
-  `sessions` workspace has none, so PathAccess answers `no-folder` for everything that needs a
-  root and only grants make files readable there. Over-broad roots (`state/broadRoots.ts`: `/`,
-  the data volume, `~`, folders above it, top-level folders; remotely `/`) are allowed after a
-  one-time native confirmation when the workspace is added — never created implicitly. They are
-  recognised by identity, not spelling: locally `services/workspaceRoots.ts` (realpath(3) for the
-  on-disk case, firmlinked `/System/Volumes/Data/…` shortened, device + inode against `/`, the
-  data volume, `~` and its ancestors), remotely `ssh.resolveFolder` (SFTP realpath, a link to `/`
-  is `/`); the canonical path is the root, so another spelling focuses the existing workspace.
-- **`PathAccess`** (`src/main/services/access/pathAccess.ts`) is the one place that decides:
-  - *reading* (explorer listings, documents, `HEAD`, images, search, quick-open lists): at or
-    below the workspace root, following symlinks wherever they point — or a granted file;
-  - *changing the tree* (create, rename, delete, Undo of a delete or a Replace, move sources,
-    copy/import targets): also
-    the **real** folder that changes (realpath through the workspace's Host) must lie inside the
-    root's real path. A symlinked folder that points elsewhere can be browsed and copied from,
-    never written through; a symlink entry itself is renamed/removed as the link. Real paths
-    compare exactly (macOS `realpath` returns the on-disk case), so case variants can only be
-    refused, never let through;
-  - *import sources* (Finder drops, Finder clipboard, drags from another local workspace):
-    granted, or inside a local workspace root;
-  - *downloads* (`export`): only into the folder the user picked in main's own download sheet
-    (`pickDownloadFolder`), once per pick;
-  - *Reveal in Finder* and Finder file-clipboard writes: only local workspace entries or granted
-    files.
-- **Grants** (`access/grants.ts`) are main-issued and are the only way a file outside every root
-  becomes usable: main records one when such a path reaches it through a trusted channel —
-  a Finder drop (the preload resolves the `File` and reports the path to main synchronously on
-  `FILES_GRANT_CHANNEL`; page script cannot fabricate a disk-backed `File`), Finder's file
-  clipboard read by main, a ⌘-clicked terminal path main confirmed to be an existing regular file
-  (`documents.openLink`), and hot-exit backups (stored only for usable paths). A grant covers that
-  file, never its folder; a granted *markdown* file additionally lets its preview show images in
-  its own folder and at most two folders below (`img/`, `docs/images/`). Grants persist
-  in `<VTERM_HOME>/grants.json` (written only by main, newest 2000 kept) so restored tabs and
-  recent files keep working. Markdown links to files outside the root are *not* a trusted
-  channel: they show "outside the workspace".
-- **Opening with the default app** (`explorer.openDefault`, `documents.openWithDefaultApp`) is a
-  read plus a native confirmation when the target may run code (`access/launchable.ts`: bundles,
-  scripts Terminal runs, launchers, installers, any executable file, Finder aliases, folders that
-  are or may be bundles) — judged on what a symlink *resolves to*, whoever wrote or renamed it.
-- Temp and backup siblings of saves and Replaces (`tempSibling`: `.<name>.<hex>.vterm-tmp|old`)
-  are made by main next to a target that already passed these checks, never named by the
-  renderer; `isWorkInProgressName` keeps the `.vterm-tmp` ones out of explorer listings, change
-  events, search results and quick-open lists. A `.vterm-old` backup holds the user's original
-  and is never hidden (`isReplaceBackupName`; see §8 for its repair).
-- `filesExist` (hover over terminal paths) answers only booleans and grants nothing; sessions may
-  start in any (canonical) cwd — that is what a terminal is for.
-
-## 4. Daemon protocol (vtermd)
+### Session protocol (vtermd)
 
 Framing (`src/shared/protocol/frames.ts`): `u32 length | kind | body`; kind 1 = JSON control,
 kind 2 = data (`u8 idLen | session id | raw bytes`, PTY output and input), kind 3 = snapshot
@@ -187,11 +370,10 @@ are gone (a moved app: node-pty's spawn helper is missing) is offered for "Resta
 Service" (sessions come back from snapshots); "Not Now" keeps it for the launch. `npm run dev`
 uses its own app data (`vTerminal-dev`), never the installed app's daemon.
 bump `PROTOCOL_VERSION` on any incompatible change (the app then offers "Restart Session Service"
-and can stop the old daemon by pid). Version 2 (M2d) added the `signal` event (OSC 7501/9/777/99,
+and can stop the old daemon by pid). Version 2 added the `signal` event (OSC 7501/9/777/99,
 OSC 133 C/D) and the status-protocol answer; version 3 streams attach snapshots in snapshot frames
 and added the `stopping` error code; version 4 pages `list` (`{after?}` → at most `LIST_PAGE` = 100
-per reply, `client.listAll()` follows the pages), refuses a `create` beyond `--max-sessions` (default
-1000) with the `limit` error code, and holds a `create` of an id whose create is still running
+per reply, `client.listAll()` follows the pages), refuses a `create` beyond `--max-sessions` (default 1000) with the `limit` error code, and holds a `create` of an id whose create is still running
 until that one is done (then `exists`, or its own try if the first failed).
 `persistence.spec.ts` starts a fake version-2 service and drives the restart path;
 `handshake.test.ts` covers the mismatch reply.
@@ -229,7 +411,7 @@ info, list, subscribe, stats, shutdown`. Events to subscribers: `info, exit, act
   restart marks the terminal running at once, so Enter (which restarts an exited terminal) is
   input again and never starts a second one. `typing-while-attaching.spec.ts` types right after
   ⌘T, ⌘D, Restart, Reload Window, a relaunch, into a tab never shown, and while the service died.
-- **Flow control**: the renderer acks bytes after xterm has *parsed* them (`sessions.ack`); main forwards
+- **Flow control**: the renderer acks bytes after xterm has _parsed_ them (`sessions.ack`); main forwards
   acks; the daemon pauses the PTY above 1 MiB unacked per client (or 4 MiB unparsed in its own headless
   terminal) and resumes below 256 KiB. A vanished client never leaves a session paused.
 - **Terminal queries** (DA, DSR, OSC 10/11): answered by the attached client's xterm; when no client is
@@ -280,18 +462,18 @@ info, list, subscribe, stats, shutdown`. Events to subscribers: `info, exit, act
   without integration on bash 3.2 and 5.x. fish: `--init-command`; fish 4 sends OSC 133 (feature
   `mark-prompt`) and OSC 7 itself, and then the script sends neither.
 
-## 5. Renderer model
+## Appendix D. Renderer model
 
 - `store/workspace.ts` holds `workspaces → tabs → layout` (persisted, debounced `state.save`). All layout
   changes go through `@shared/layout` pure functions. `flushState()` before main must see a change.
 - Items are `{ id, type, props }`; `props` schemas live in `src/shared/items/<type>.ts`.
 - `TerminalController` (`features/terminal/controller.ts`) lives outside React (keyed by session id) and
   is created lazily the first time a terminal is shown; React only lends it a host element. It and
-  xterm.js are the separately loaded terminal engine (`terminalEngine` in `registry.ts`, see §12).
+  xterm.js are the separately loaded terminal engine (`terminalEngine` in `registry.ts`, see Appendix K).
   WebGL is loaded only while visible and its context is released (`WEBGL_lose_context`) when
   hidden — including when the view unmounts on a tab switch; DOM is the fallback. Chromium's GPU
   process keeps ≈ 25 MB per live context, so this is what keeps background terminals ≈ 6 MB.
-- Character widths (review 5, Q11): every xterm.js — the window's (DOM and WebGL renderers alike)
+- Character widths: every xterm.js — the window's (DOM and WebGL renderers alike)
   and the daemon's headless one — measures with the Unicode 11 tables (`@xterm/addon-unicode11`),
   one code point at a time; xterm.js 6 has no grapheme clustering. The shell gets a UTF-8 locale
   (`LANG` fallback in `@shared/terminal/env`, unless the user set `LC_ALL`/`LC_CTYPE`/`LANG` to
@@ -302,16 +484,16 @@ info, list, subscribe, stats, shutdown`. Events to subscribers: `info, exit, act
   - Regional-indicator pairs (🇨🇿) are two 1-cell letters for xterm.js but two 2-cell emoji for
     vim (`'emoji'` on, the default: `strdisplaywidth("🇨🇿")` is 4), so a line with a flag is
     misaligned in vim by 2 cells. `:set noemoji` does not help (it narrows real emoji as well).
-  The fix would be grapheme clustering in xterm.js (`@xterm/addon-unicode-graphemes`, still
-  experimental) in all three terminals at once, so the daemon's replay agrees with the window;
-  even then vim would still print `<200d>` and count a flag as 4 cells. `tests/unit/renderer/
-  terminalWidths.test.ts` pins these widths so the note is revisited when xterm.js changes.
+    The fix would be grapheme clustering in xterm.js (`@xterm/addon-unicode-graphemes`, still
+    experimental) in all three terminals at once, so the daemon's replay agrees with the window;
+    even then vim would still print `<200d>` and count a flag as 4 cells. `tests/unit/renderer/
+terminalWidths.test.ts` pins these widths so the note is revisited when xterm.js changes.
 - Commands: descriptors in `@shared/commands/definitions/*` (id, titleKey, default keybindings, `when`,
   menu placement) drive the native menu (main) and the keyboard dispatcher (renderer, capture phase).
   Handlers are registered in the renderer with `registerCommandHandlers({...})`; `scope: 'main'`
   commands run in main. User overrides: `"keybindings": { "<command id>": "Cmd+E" | [..] | null }` in settings.json.
 
-## 6. How to add …
+## Appendix E. How to add …
 
 **A pane item type**: one file in `src/shared/items/` (props schema; additive changes only — older
 state files must still parse, else add a state migration), one line in `src/shared/items/index.ts`, a
@@ -320,7 +502,7 @@ folder in `features/` with a lazily loaded view, one line in `src/renderer/items
 `onClosed` as needed.
 
 **Opening things**: use `openFile({ path, line, column, preview, toSide })` and `openItem(item)` from
-`workbench/open.ts` — they implement the SPEC §3.3 target-pane rules and preview replacement. The
+`workbench/open.ts` — they implement the target-pane rules of SPEC.md and preview replacement. The
 terminal ⌘-click path hook calls `openFile` (resolved against the terminal cwd).
 
 **A command**: add a descriptor to `src/shared/commands/definitions/<feature>.ts` (new file = one line in
@@ -339,7 +521,7 @@ parity test fails on any missing/extra key or placeholder mismatch. Never hard-c
 unknown keys are preserved. Read with `useSettings((s) => s.values['key'])`; write with
 `bridge.settings.set(key, value)`.
 
-**An IPC service**: see §3. **A Host capability**: extend `HostCapabilities` in
+**An IPC service**: see Appendix B. **A Host capability**: extend `HostCapabilities` in
 `src/shared/host/types.ts` (additive) and implement it in `LocalHost`/`SshHost`; UI hides what a host
 cannot do instead of branching on `kind`.
 
@@ -348,7 +530,7 @@ cannot do instead of branching on `kind`.
 `--terminal-background/foreground`. Spacing, radii, type scale and motion are in
 `src/renderer/styles/tokens.css`. Use tokens only — no literal colours or sizes.
 
-## 7. Tests and helpers
+## Appendix F. Tests and helpers
 
 - `npm test` = Vitest projects `unit` (pure logic, main services against temp dirs) and `integration`
   (real daemon process under node; `tests/integration/helpers/daemon.ts`: `startTestDaemon`,
@@ -373,7 +555,7 @@ cannot do instead of branching on `kind`.
   exists. System TUIs run isolated from the user's configuration; screens are compared exactly.
   Latencies are timed inside the renderer (keydown → DOM mutation), not by the test's polling.
 - **Stray processes**: `playwright.config.ts` tags each run (`VTE_RUN`); homes are
-  `/tmp/vte-<tag>-*` and the global teardown ends (and fails the run for) daemons of *this* run
+  `/tmp/vte-<tag>-*` and the global teardown ends (and fails the run for) daemons of _this_ run
   only, so parallel runs in other checkouts are never touched. Specs import `test`/`expect` from
   `tests/e2e/helpers/test.ts`: its automatic fixture quits the apps and ends the daemons a test
   left — also after a failure or a timeout, when the test's own `finally` never ran — and
@@ -390,7 +572,7 @@ cannot do instead of branching on `kind`.
   runner's environment: `VTERM_E2E_HIDDEN=1 npx playwright test …` keeps every window of a run
   invisible — use it for screenshot and iteration runs while someone works on the Mac. Inert
   unless `VTERM_E2E=1` (set by the harness) and the app is unpackaged. Everything else is stubbed test-side through `app.evaluate`. `VTERM_HOME` and
-  `VTERM_SSH_CONFIG` are configuration overrides (SPEC §6/§7), not seams.
+  `VTERM_SSH_CONFIG` are configuration overrides (see SPEC.md), not seams.
 - **Waiting**: never sleep for an effect. FSEvents streams start asynchronously and may miss the
   first change after `watch()` — repeat an idempotent change until it is reported.
 - `npm run package` builds two ad-hoc signed apps and verifies signature, hardened runtime,
@@ -403,18 +585,19 @@ cannot do instead of branching on `kind`.
   release: it starts the real binary (with `--inspect`, which must be refused) without
   Playwright's driver, runs a command in the app's shell through the daemon socket and quits.
   `runAsNode` is off in both builds (the daemon has its own runtime): `ELECTRON_RUN_AS_NODE=1
-  vTerminal -e …` starts the app and never runs the script — `release.spec.ts` checks that, that
+vTerminal -e …` starts the app and never runs the script — `release.spec.ts` checks that, that
   the daemon's executable is `Resources/runtime/node`, and that it is no foreground app (no Dock
   icon). Shells the daemon starts stay attributed to vTerminal for TCC: the daemon is spawned
   by the app, and responsibility follows the spawning app, not the binary.
 - `npm run perf` (budgets, `test-results/perf.json`, on the inspectable build);
-  `npm run screenshots` regenerates `docs/screenshots/` (`integrated/` shows the merged app).
+  `npm run screenshots` regenerates the screenshots (`docs/images/` for the README:
+  `readme-screenshots.spec.ts`).
 - `npm ci` is sufficient in a fresh clone: the postinstall also fetches the Electron binary
   (Electron 45 dropped its own install script and would download lazily, racing in parallel workers).
 - Never launch the app without a temp `VTERM_HOME` in tests; never `playwright install`; never pass
   `--no-sandbox` (main refuses to start with it).
 
-## 8. Hosts, files and watching (shared by explorer, editor, search and SSH)
+## Appendix G. Hosts, files and watching
 
 - **One `Host` contract** (`src/shared/host/types.ts`), implemented fully by `LocalHost` and
   `SshHost`: `stat/lstat/readdir/readFile/writeFile` (atomic, mode kept, symlinks written
@@ -479,13 +662,13 @@ cannot do instead of branching on `kind`.
   `revealInExplorer(...)` requests are handled by the explorer (it waits for the tree, opens the
   folders, selects the entry).
 
-## 9. File explorer (`features/explorer`, `main/services/fs`, `main/services/git`)
+## Appendix H. File explorer
 
 - **Shared logic** (`src/shared/explorer/`): POSIX paths, Finder copy names, symlink cycle check,
   shell escaping (zsh/bash/sh/fish), git porcelain-v2 parser + decorations, tree
   flattening/sort/filter/diff, volume rules (`deviceOf`, `dragOperation`), state schema, types.
 - **Main**: `ExplorerService` (the `explorer` IPC service) confines every path with `PathAccess`
-  (§3 "Path access") and runs everything through the workspace's Host. `transfer` runs
+  (§4 "Path-access model") and runs everything through the workspace's Host. `transfer` runs
   copy / move / duplicate / import (upload) / export (download) jobs with conflict sheets
   (Replace → Trash where the target has one, otherwise permanent / Keep both / Skip / Stop,
   "apply to all"), progress events and cancel; finished items stay. Replace completes the new
@@ -518,7 +701,7 @@ cannot do instead of branching on `kind`.
   (virtual list, keyboard, ARIA tree), `dnd.ts`, `paneDrop.ts`, `commands.ts`, `runtime.ts`.
   A single click previews a file and leaves the keyboard in the tree; double click / ↩ opens it
   pinned and focuses the editor (`ui.requestItemFocus`).
-- **Drag and drop**: local trees start a *native* file drag (Finder and other apps get real files;
+- **Drag and drop**: local trees start a _native_ file drag (Finder and other apps get real files;
   in-app targets recognise the `files` payload). Inside the tree: move on the same volume, copy
   across volumes (⌥ copy, ⌘ move), like Finder. From Finder: copy (⌘ move) — into a remote tree
   always an upload, a copy, whatever is held (`externalDropOperation`; drop bar "Upload to …", no
@@ -531,9 +714,10 @@ cannot do instead of branching on `kind`.
 - **Clipboard**: local trees put Finder-compatible file lists on the system clipboard; remote trees
   put only text there, so a later Finder copy pasted into a remote tree is an upload.
 
-## 10. Editor, previews, diff, search, quick open (`features/{editor,preview,diff,search,quickopen}`)
+## Appendix I. Editor, previews, diff, search, quick open
 
 **Main** (`src/main/services/documents/`, `search/`, wired by `documents/register.ts`):
+
 - `DocumentService` reads/writes through `hostFor(workspaceId).fs`, decodes with
   `@shared/documents/encoding` (UTF-8 ± BOM, UTF-16 LE/BE, dominant EOL, binary, `lossy` → read-only),
   `head()` = `git cat-file blob HEAD:./x` via `Host.exec` (works remotely). Size limits in
@@ -553,6 +737,7 @@ cannot do instead of branching on `kind`.
   while in use); SSH `rg --files` or `find` (capped at 20 000, `FileList.tool`).
 
 **Renderer**:
+
 - `features/editor/store.ts` (always loaded): document facts per key `<hostId>:<path>`, host facts per
   workspace, editor status for the status bar, pending hot-exit backups.
 - `features/editor/runtime.ts` (always loaded): close confirmation, recent files, hot-exit restore at
@@ -565,7 +750,7 @@ cannot do instead of branching on `kind`.
 - `components/palette/` — the palette shell and fuzzy matcher shared with the command palette
   (modal: app shortcuts are off while it is open). Terminal ⌘-click: `terminal/pathLinks.ts`, existence checked on hover.
 
-## 11. SSH workspaces (`main/services/ssh`, `features/ssh`)
+## Appendix J. SSH workspaces
 
 - **Code**: `config.ts` (read-only ssh_config parser; `VTERM_SSH_CONFIG` overrides `~/.ssh/config`
   and is passed as `-F`), `argv.ts` (**the only place that builds `ssh` command lines**, argv
@@ -577,7 +762,7 @@ cannot do instead of branching on `kind`.
   indicators, reconnect overlay, drop hint). Shared: `src/shared/ssh/`.
 - **Connections**: masters live in a private 0700 dir (`<home>/run/ssh`, or `/tmp/vterm-<uid>-<hash>`
   when the socket path would exceed 104 bytes). Terminals run `ssh -tt -o ControlMaster=auto
-  -o ControlPersist=600` (prompts appear in the pane); the dialog/explorer first try a background
+-o ControlPersist=600` (prompts appear in the pane); the dialog/explorer first try a background
   `BatchMode` master; SFTP and exec only join an existing master (`ControlMaster=no`, BatchMode) and
   fail with `unavailable` otherwise. When sshd's `MaxSessions` is exhausted OpenSSH falls back to a
   direct connection (tested). State changes are event driven; no polling. Host keys are never
@@ -591,14 +776,14 @@ cannot do instead of branching on `kind`.
 - **Explorer**: the tree is wrapped in `<SshConnectGate>` (Connect / sign-in until the master is up;
   then a note that remote folders do not update live).
 
-## 12. Settings, themes, keybindings, palette, agent awareness (track M2d)
+## Appendix K. Settings, themes, keybindings, palette, agents, usage
 
-Merged after §8–§11; the seams it uses: every track's settings keys live in
+The seams this part relies on: every feature's settings keys live in
 `src/shared/settings/definitions/*` and each has a labelled control; there is **one** palette
 shell (`components/palette/Palette.tsx` + `PaletteRow.tsx`, `aria-modal`) and **one** fuzzy matcher
 (`components/palette/fuzzy.ts`) for quick open and the command palette; themes drive the editor
 through CSS variables only. Startup budget: the initial renderer chunk must stay under 480 KiB
-(`extras.spec.ts` prints it; 469 KiB now, about half of it React DOM) — so the 14 extra built-in
+(`extras.spec.ts` measures it; about half of it is React DOM) — so the 14 extra built-in
 themes (`@shared/themes/catalog`) and the Czech dictionary (`@shared/i18n/all`) register on import
 and the renderer loads them on demand (`store/lazyCatalogs.ts`; boot awaits `loadCatalogsFor`), and
 the command palette, quick open, explorer tree, the Settings sheet and the SSH dialog are separate chunks.
@@ -620,8 +805,8 @@ the renderer is idle.
 
 ### Settings sheet (`features/settings/`)
 
-- Settings are an **app-level modal sheet**, not a pane item (owner decision in the redesign,
-  docs/DESIGN.md): `openSettings(section?, key?)` (`workbench/open.ts`) sets `useUi.settings`
+- Settings are an **app-level modal sheet**, not a pane item (a design decision,
+  DESIGN.md): `openSettings(section?, key?)` (`workbench/open.ts`) sets `useUi.settings`
   (`showSettings`/`closeSettings` in `store/ui.ts`; `request` increments so an open sheet follows
   a new deep link). `SettingsHost.tsx` (entry chunk, tiny) mounts `SettingsView.tsx`'s default
   export `SettingsSheet` through `components/deferred` while open — the same with zero
@@ -643,7 +828,7 @@ the renderer is idle.
   `explorer.*`/`git.*` → Explorer, `ssh.*`/`sftp.*` → SSH, unknown → Other) with a control derived
   from its schema (`Schema.meta`: boolean → switch, ≤ 3 options → segmented, more → select,
   number → stepper, string → text, string[] → list, anything else → validated JSON field).
-- **Adding a setting** = the definition (§6) + its label `settings.keys.<key>.label` (optional
+- **Adding a setting** = the definition (Appendix E) + its label `settings.keys.<key>.label` (optional
   `.hint`, `.options.<value>`, list texts `.add/.remove/.placeholder/.invalid`) in
   `locales/{en,cs}/settings.ts`; optionally one `SETTING_ROWS` line for a nicer control/group. The
   unit test `settings-model.test.ts` lists keys without labels and options without labels.
@@ -671,8 +856,8 @@ the renderer is idle.
   Dark/Light + Catppuccin Mocha/Latte, Tokyo Night, Dracula, Nord, Gruvbox Dark/Light, Solarized
   Dark/Light, One Dark, Rosé Pine/Dawn, GitHub Dark/Light (one file each; the default pair is in
   `index.ts`, the others in the lazily loaded `catalog.ts` and `BUILT_IN_THEME_IDS`). The theme
-  sweep E2E (`themes.spec.ts`) applies all 16 and checks every token is set; one screenshot per
-  theme is in `docs/screenshots/themes/`.
+  sweep E2E (`themes.spec.ts`) applies all 16 and checks every token is set; `polish-screenshots.spec.ts`
+  takes one screenshot per theme.
 - Token lists (`tokens.ts`) are checked at compile time against the interfaces; `schema.ts`
   validates custom/imported themes. Custom themes live in `appearance.customThemes` (ids start with
   `custom-`); `appearance.accentColor` overrides the accent of any theme (`accent.ts`). Resolution:
@@ -681,27 +866,27 @@ the renderer is idle.
   `.itermcolors`; terminal-only formats get UI and syntax colours derived from the palette.
 - Live preview: `previewTheme(theme)` / `endThemePreview()` (`renderer/theme/preview.ts`) show a theme
   everywhere (chrome + terminals) and survive settings writes until ended.
-- **Editor syntax tokens** (for the CodeMirror highlight style of M2b), CSS `--syntax-<kebab-key>`:
+- **Editor syntax tokens** (for the CodeMirror highlight style), CSS `--syntax-<kebab-key>`:
 
-  | token | Lezer tags |
-  |---|---|
-  | `keyword` | keyword, controlKeyword, moduleKeyword, definitionKeyword, modifier |
-  | `string` | string, special(string), character, docString |
-  | `number` | number, integer, float |
-  | `comment` | comment, lineComment, blockComment, docComment |
-  | `function` | function(variableName), function(propertyName), macroName |
-  | `variable` | variableName, definition(variableName), self |
-  | `type` | typeName, className, namespace |
-  | `constant` | bool, null, atom, constant(name), standard(name) |
-  | `operator` | operator, arithmeticOperator, logicOperator, compareOperator, derefOperator |
-  | `punctuation` | punctuation, bracket, separator |
-  | `tag` | tagName |
-  | `attribute` | attributeName |
-  | `property` | propertyName |
-  | `regexp` | regexp, escape |
-  | `heading` | heading (markdown) |
-  | `link` | link, url |
-  | `invalid` | invalid |
+  | token         | Lezer tags                                                                  |
+  | ------------- | --------------------------------------------------------------------------- |
+  | `keyword`     | keyword, controlKeyword, moduleKeyword, definitionKeyword, modifier         |
+  | `string`      | string, special(string), character, docString                               |
+  | `number`      | number, integer, float                                                      |
+  | `comment`     | comment, lineComment, blockComment, docComment                              |
+  | `function`    | function(variableName), function(propertyName), macroName                   |
+  | `variable`    | variableName, definition(variableName), self                                |
+  | `type`        | typeName, className, namespace                                              |
+  | `constant`    | bool, null, atom, constant(name), standard(name)                            |
+  | `operator`    | operator, arithmeticOperator, logicOperator, compareOperator, derefOperator |
+  | `punctuation` | punctuation, bracket, separator                                             |
+  | `tag`         | tagName                                                                     |
+  | `attribute`   | attributeName                                                               |
+  | `property`    | propertyName                                                                |
+  | `regexp`      | regexp, escape                                                              |
+  | `heading`     | heading (markdown)                                                          |
+  | `link`        | link, url                                                                   |
+  | `invalid`     | invalid                                                                     |
 
 ### Keyboard shortcuts and palette
 
@@ -722,23 +907,23 @@ the renderer is idle.
 
 ### Agent awareness
 
-- Pipeline: vtermd parses OSC 7501 / 9 / 777 / 99 and OSC 133 C/D → `signal` events (§4), plus
+- Pipeline: vtermd parses OSC 7501 / 9 / 777 / 99 and OSC 133 C/D → `signal` events (Appendix C), plus
   `activity` (≤ 1/s), `bell`, `info` (foreground process) → main `AgentService`
   (`src/main/services/agents/`) runs one **pure state machine** (`src/shared/agents/machine.ts`) per
   session with one-shot timers at its deadlines (none while at rest) → `agents.changed` to the
   renderer, Dock badge (waiting count), notifications. User input/resize (`sessions.write/resize`)
   marks echo so typing never counts as work. The renderer reports the focused session
   (`agents.focus`); together with window focus that decides "watched" (no notification) and "seen"
-  (clears *done*).
+  (clears _done_).
 - States: idle (agent present) · working · waiting (reason: quiet, bell, notification, permission,
   question, auth, blocked, turn-complete, error) · done. Sources in priority order: status
   protocol, explicit signals, heuristics (sustained non-echo output ≥ 0.9 s after a 3 s startup
   grace = working; then quiet ≥ `agents.waitingAfterSeconds` = waiting). Protocol states must hold
-  400 ms before they show. *Done* needs proof: session exit, OSC 133;D from the shell, or the agent
+  400 ms before they show. _Done_ needs proof: session exit, OSC 133;D from the shell, or the agent
   gone from the foreground for 1.5 s (5 s while it speaks the protocol); a failed foreground lookup
   is "unknown". When the shell reports the command finished (OSC 133;D) while an agent is active,
   main looks at the agent's process below the shell (`ps`, once, `processes.ts`): stopped (^Z —
-  fish reports 0 then) or still running (backgrounded) is not done — the agent is *suspended*
+  fish reports 0 then) or still running (backgrounded) is not done — the agent is _suspended_
   (shown idle; output and the shell in front ignored) until it is in front again (`fg`); gone is
   done. Without a lookup (SSH terminals) a stop status (128 + SIGTSTP/SIGSTOP/SIGTTIN/SIGTTOU)
   still means suspended.
@@ -748,8 +933,8 @@ the renderer is idle.
     symlink). It probes `OSC 7501;?` (Program Status Protocol), XTVERSION, kitty keyboard, DA1,
     enables focus reporting and `?2031`; no title, no bell at the trust dialog. When the terminal
     answers the probe (vtermd does: `OSC 7501;? ST`) it reports `OSC 7501;state=<working|blocked|
-    done|idle|error>:app=claude-code[:id=…][:kind=permission|question|auth][:progress=n]
-    [:title=b64][:msg=b64]` and `state=clear` on exit (verified: `state=clear` on SIGTERM; the
+done|idle|error>:app=claude-code[:id=…][:kind=permission|question|auth][:progress=n]
+[:title=b64][:msg=b64]` and `state=clear` on exit (verified: `state=clear` on SIGTERM; the
     format of the other states was read from the shipped CLI). Sub-agent reports carry `id=` and
     are ignored. Without an answer it emits no status at all.
   - `codex` 0.155.1: runs as **`node …/bin/codex`** with the native `codex` binary as a child in the
@@ -782,7 +967,7 @@ the renderer is idle.
   there is **in-band only**: the Program Status Protocol (the remote agent probes `OSC 7501;?`
   through the PTY and vtermd answers it like any terminal query), OSC 9/777/99 notifications and
   the bell. Name heuristics never apply. As the foreground is unknown, a protocol `state=clear`
-  (agent exited) means *done* (`foregroundKnown` in the machine); locally `clear` waits for the
+  (agent exited) means _done_ (`foregroundKnown` in the machine); locally `clear` waits for the
   foreground check. Covered by `tests/e2e/ssh-agents.spec.ts` (fake agent over the temp sshd,
   notification click-through to the exact pane in another workspace).
 
@@ -840,7 +1025,7 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
   Every test launch points both variables at non-existent folders, so tests never read the
   developer's real logs.
 
-## 13. Workbench UX rules (UX review 2)
+## Appendix L. Workbench interaction rules
 
 - **Placement** (`workbench/open.ts`): a non-terminal item stacks into the most recently
   focused non-terminal pane of the tab; without one it splits the active pane to the right when
@@ -848,7 +1033,7 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
   with both sidebars a file opens beside the terminal). Without that room it stacks into the
   active pane and a once-per-run toast offers "Open to the Side" (moves it into a right split).
   `toSide` (⌥-click, ⌘↵, Compare) always splits. ⌘D/⇧⌘D (`actions.splitActivePane`) follow
-  the same rule: without room a toast offers "Split Anyway" (QA Q3).
+  the same rule: without room a toast offers "Split Anyway".
 - **Pane scrolling** (`panes/usePaneScroll.ts`, `PaneArea.tsx`): `.pane-area__scroller` scrolls
   once the layout's minimum exceeds the window; the active pane is revealed (smallest scroll)
   on activation, layout change, focus-in and resize; hidden edges get `.pane-area__shadow--*`
@@ -865,7 +1050,7 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
   labels). Item tabs keep natural widths (72–220 px) and middle-truncate file names
   (`panes/titles.ts`).
 - **Context menus** (`workbench/contextMenus.ts`): `popupMenu([...command ids | 'separator' |
-  {command, enabled} | {id, label, run}])` builds native menus from the command registry
+{command, enabled} | {id, label, run}])` builds native menus from the command registry
   (labels, shortcuts, enabled state); the clicked item/tab is activated first so commands act
   on it. Terminal (`terminal/menu.ts`), item tabs/pane header, tabs, status bar.
 - **Edit › Find** (`workbench/find.ts`): `edit.find/findNext/findPrevious/replace` route to a
@@ -881,8 +1066,8 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
   folder", agents "Claude — folder · done"), else the first item; never the focused item.
   `programName` drops paths, the login dash and node-pty's `spawn-helper`; `TabTitle` numbers
   equal terminal titles within a workspace ("folder · 2"). The daemon refreshes session info
-  once more at the end of an output burst (`Session.scheduleTrailingRefresh`, QA Q4).
-- **Type-ahead** (`workbench/typeahead.ts`, QA Q1/Q2): commands that open a lazily loaded
+  once more at the end of an output burst (`Session.scheduleTrailingRefresh`).
+- **Type-ahead** (`workbench/typeahead.ts`): commands that open a lazily loaded
   input (quick open, palette, ⇧⌘F search, Add SSH) call `expectTypeahead()`; a capture-phase
   keydown listener keeps printable keys, Backspace and ↵ (≤ 3 s, Escape and ⌘/⌃ shortcuts pass)
   until the input calls `claimTypeahead()`. The palette's `pending` prop (deferred ranking or a
@@ -928,7 +1113,7 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
 - **Terminal contrast**: `terminal.minimumContrastRatio` (xterm option, default 4.5);
   `build.ts` keeps every ANSI colour ≥ 3:1 on the background (black on dark themes excepted).
 
-### Czech glossary (UI terminology)
+## Appendix M. Czech UI glossary
 
 workspace = pracovní prostor · tab = karta · pane = podokno · sidebar = postranní panel ·
 session = relace · prompt = výzva · theme = motiv · accent colour = barva zvýraznění ·

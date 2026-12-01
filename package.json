@@ -24,6 +24,7 @@
     "perf": "playwright test --project=perf",
     "screenshots": "npm run build && playwright test --project=screenshots",
     "check": "npm run typecheck && npm run lint && npm run test && npm run e2e",
+    "export:public": "node scripts/export-public.mjs",
     "postinstall": "node scripts/postinstall.mjs"
   },
   "dependencies": {

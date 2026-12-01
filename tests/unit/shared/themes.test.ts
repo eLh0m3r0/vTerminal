@@ -118,7 +118,11 @@ describe('built-in themes', () => {
       it('paints selection and hover as neutral steps, never in the accent hue', () => {
         // docs/DESIGN.md: structure is grey; the accent marks focus, state and the primary action.
         for (const token of ['selected', 'hover'] as const) {
-          const { r, g, b } = parseColor(opaque(theme.ui[token], '#808080')) ?? { r: 0, g: 0, b: 0 };
+          const { r, g, b } = parseColor(opaque(theme.ui[token], '#808080')) ?? {
+            r: 0,
+            g: 0,
+            b: 0,
+          };
           expect(Math.max(r, g, b) - Math.min(r, g, b), token).toBeLessThanOrEqual(2);
           const step = Math.abs(
             lightness(opaque(theme.ui[token], theme.ui.sidebar)) - lightness(theme.ui.sidebar),

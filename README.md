@@ -1,129 +1,128 @@
 # vTerminal
 
-A terminal workspace for macOS, made for one developer who keeps many projects and AI coding
-agents (Claude Code, Codex, …) running side by side. Terminals, files, previews and diffs share
-one split layout per tab; every terminal lives in a small background service, so sessions keep
-running when the window closes or the app crashes. vTerminal makes **no network connections of
-its own** — no telemetry, no updates, no fonts or icons from the internet.
+**A macOS terminal workspace for running many projects and AI coding agents side by side —
+with sessions that survive the window, and no network connections of its own.**
 
-![vTerminal — terminal, editor and explorer in one window (Czech UI shown)](docs/screenshots/polish/workbench-dark-cs.png)
+[![CI](https://github.com/eLh0m3r0/vTerminal/actions/workflows/ci.yml/badge.svg)](https://github.com/eLh0m3r0/vTerminal/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/eLh0m3r0/vTerminal)](https://github.com/eLh0m3r0/vTerminal/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/eLh0m3r0/vTerminal)](LICENSE)
+![Platform: macOS 14+ on Apple silicon](https://img.shields.io/badge/platform-macOS%2014%2B%20%C2%B7%20Apple%20silicon-lightgrey)
 
-![vTerminal — terminal, editor and explorer in one window (Czech UI shown)](docs/screenshots/polish/workbench-light-cs.png)
+[Česky](README.cs.md)
 
-[Česky](README.cs.md) · macOS 14+ on Apple silicon · Electron 45 · version 0.1.0
+![vTerminal: workspaces on the left, a split of three terminals and an editor, the file explorer on the right, Claude Code and Codex usage in the status bar](docs/images/workbench-dark-en.png)
 
-## The window
+vTerminal puts terminals, files, Markdown previews and diffs into one split layout per tab,
+grouped into workspaces (a folder on this Mac or on an SSH host). Every terminal lives in a small
+background service, so closing the window, quitting or a crash never ends a running agent or
+build. It is built with Electron, xterm.js and CodeMirror, in strict TypeScript, and tested
+end to end.
 
-```
-┌──────────────┬───────────────────────────────────────────┬──────────────┐
-│ WORKSPACES   │ TAB BAR (tabs of the active workspace)    │ EXPLORER     │
-│  └ tabs      ├───────────────────────────────────────────┤ (file tree)  │
-│              │ PANES — a split layout of terminals,      │              │
-│ action bar   │ editors, previews, diffs, search          │              │
-├──────────────┴───────────────────────────────────────────┴──────────────┤
-│ STATUS BAR: branch · working folder · agents · cursor · encoding         │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+## Why
 
-- **Left sidebar** — workspaces (a folder on this Mac or on an SSH host) with their tabs, each
-  a block of its own, compactly grouped: one line per workspace — avatar and the full-width
-  name — with only the signals that need attention trailing it (SSH connection state, agent
-  state). The git branch stays in the status bar and the explorer header; Settings › Appearance
-  › "Show git branch in the workspace list" brings a compact branch and dirty mark back. Drag a folder from Finder
-  onto it to add a workspace; drag tabs to reorder them or move them to another workspace. Below
-  the workspaces, **Terminals** holds terminals without a workspace: **New Terminal** (⇧⌘T, also
-  in the File menu and the empty window) opens a shell at once — in your home folder, the active
-  workspace's folder or a folder of your choice (Settings › Terminal). Its explorer offers "Open
-  This Folder as a Workspace", which moves the terminal into that new workspace. The sidebar
-  collapses to an icon rail (⌘B).
-- **Panes** — every tab is a split layout: split right ⌘D, down ⇧⌘D, drag a pane or item onto
-  another pane's centre (stack) or edge (split). A pane holds a stack of items with tabs of its
-  own. Files open next to the terminal when there is room, otherwise in the active pane; ⌘D
-  without room for two panes of 320 px says so and offers "Split Anyway". When panes no longer
-  fit, the pane area scrolls: the active pane is always kept in view, and shadows with arrow
-  buttons mark the edges that hide panes. Split Right, Split Down and (with two or more panes)
-  Zoom sit at the end of the tab bar. A pane alone in its tab has no header — the tab names it,
-  and its own controls (a Markdown file's view switch, an agent's badge, the "…" menu) sit in
-  the tab bar too; in a split each pane gets a slim header to identify, drag and close it
-  (Settings › Appearance › Pane headers: Automatic, Always, Always compact).
-- **Right sidebar** — the file explorer of the workspace (⌥⌘B to show or hide, ⇧⌘E to focus).
-- **Look** — the two side panels are a quiet step darker (in light themes greyer) than the work
-  area in the middle, in every theme; every pane sits in a quiet frame (the focused one in the
-  accent colour) with a small gap around it; tabs are separated, the active one opens into its content;
-  rows are roomy at a 13 px body size. The design rules are in [docs/DESIGN.md](docs/DESIGN.md).
-- **Action bar** — at the foot of the workspaces sidebar: Settings, Command Palette, Go to File,
-  Find in Workspace and a light/dark switch, each with its shortcut in the tooltip (in a narrow
-  sidebar the last ones move under "…"; Settings › Appearance › Layout hides the bar). The tab
-  bar has `+` for a new tab and, when the tabs no longer fit, **All tabs** lists them.
+- **Private by construction.** vTerminal makes no requests and opens no connections of its own:
+  no telemetry, update checks, crash reports, remote fonts or CDNs. Chromium's background
+  networking and component updates are switched off, every renderer request that is not the
+  app's own protocol is cancelled, the CSP starts from `default-src 'none'` and every permission
+  request is denied. An end-to-end test runs a full session with Chromium's network log on and
+  `lsof` on every app process, and fails on anything but loopback test traffic.
+  ([Security model](#security-model))
+- **Sessions that outlive the window.** Shells run in `vtermd`, a session service that keeps a
+  headless copy of each terminal. Quitting, a crash or a reload reattaches every terminal with
+  its exact screen and scrollback; after a reboot each one comes back in its last folder with
+  its old output above a "session restored" divider.
+- **Agents side by side.** vTerminal recognises Claude Code, Codex, Gemini, aider and opencode
+  sessions and shows _working / waiting for input / done_ on the pane, tab, sidebar and Dock;
+  ⌥⌘A jumps to the next agent that waits. The status bar shows Claude Code and Codex usage
+  limits, read from their local files only.
 
-## Features
+## A tour
+
+<!-- prettier-ignore -->
+| | |
+|---|---|
+| ![Markdown source and rendered preview side by side, with the explorer showing git status](docs/images/markdown-en.png) | ![The usage popover: 5-hour and weekly limits with an even-pace marker for Claude Code and Codex](docs/images/usage-en.png) |
+| **Explorer, editor, Markdown.** A lazy, virtualised file tree with git colours, drag and drop to and from Finder, undo; CodeMirror 6 with atomic saves that keep permissions, extended attributes and file flags; Markdown as source, preview or both. | **Usage at a glance.** 5-hour and weekly limits of Claude Code and Codex with an even-pace marker and a projection, from the tools' local files. No account, no request. |
+| ![Settings as a sheet over the window: interface size and the built-in themes](docs/images/settings-en.png) | ![An SSH workspace: a remote shell next to a remote file opened over SFTP, with the remote explorer](docs/images/ssh-en.png) |
+| **Settings and themes.** Settings open as a sheet and apply live; 16 built-in themes, custom themes with live preview, Ghostty and iTerm2 theme import, every shortcut rebindable. | **SSH workspaces.** The system `ssh` with your own config; files go over the same connection through vTerminal's own SFTP client. vTerminal never sees a password or key. |
+
+The same window in a light theme:
+
+![The workbench in the vTerminal Light theme](docs/images/workbench-light-en.png)
+
+### Features
 
 - **Terminals** — xterm.js with WebGL while visible, truecolor, mouse, bracketed paste, OSC 8
-  links, OSC 52 clipboard writes (asked first by default; reading is never allowed), find (⌘F),
-  ⌘-click on URLs and on `path:line:col`, jump between prompts (⌘↑ / ⌘↓), restart on exit (↩).
-  Shell integration for zsh, bash and fish is injected without touching your dotfiles (OSC 7
-  working folder, OSC 133 prompt marks); it can be switched off.
-- **Explorer** — lazy, virtualised tree (10 000 entries in a folder stay smooth), live updates
-  from one FSEvents watcher per workspace, symlinks (badges, cycles, broken links), git colours,
-  multi-select, type-ahead, filter, new / rename / duplicate / Move to Trash, cut / copy / paste
-  (also with Finder), drag and drop inside the tree, from and to Finder, into terminals (inserts
-  shell-escaped paths) and into panes; conflicts ask Replace / Keep Both / Skip; long copies show
-  progress and can be cancelled; ⌘Z undoes the last move, rename, creation, Trash or Replace.
-- **Editor** — CodeMirror 6 with lazily loaded languages, search and replace, go to line,
-  multi-cursor, folding, word wrap. Saving is atomic and keeps mode, group, extended attributes
-  and file flags (`hidden`, `nodump`); symlinks are written through, hard-linked files in place;
-  read-only and immutable (`chflags uchg`) files are refused with a clear message. UTF-8 (with or
-  without BOM) and UTF-16 and line endings are preserved. Unsaved text survives quitting (hot
-  exit). External changes reload clean buffers silently and offer Reload / Keep / Compare for
-  dirty ones.
-- **Markdown** — a Markdown file is one item with three views, switched in place in its pane
-  header (or, alone in its tab, at the end of the tab bar): Source, Preview, Side by Side (⇧⌘V toggles Source ⇄ Preview, ⌥⌘V Side by Side). GitHub
-  flavour, sanitised, local images, highlighted code, rendered live while you type; saving,
-  find, the unsaved dot and hot exit work the same in every view. Settings › Editor › Open
-  Markdown files as (default Source); each file keeps the view it was last shown in; the
-  explorer offers "Open Preview". **Previews** of images (fit, 100 %, zoom) and PDFs
-  (virtualised).
-- **Diff** against `HEAD`, side by side or unified. **Search** in the workspace (⇧⌘F, ripgrep,
-  streaming, case / word / regex / include / exclude), **quick open** (⌘P: files, recent files,
-  tabs, workspaces, `:line`), **command palette** (⇧⌘P: every command with its shortcut).
-- **Settings** (⌘, or the gear) open as a sheet over the window — not a tab — and apply live;
-  Esc closes them. `settings.json` can also be edited by hand (command "Open settings.json");
-  invalid values fall back to defaults with a notice.
-- **Interface size** — body text 13 px by default in roomy rows (status bar 13 px, nothing under
-  12 px at any size), secondary text at least 4.5 : 1 contrast in all 16 themes. Settings › Appearance › Interface
-  size (Small / Default / Large or exact px) or View › Zoom In / Zoom Out / Actual Interface Size
-  (⌃⌘= / ⌃⌘- / ⌃⌘0) scale text, icons and controls together; ⌘= / ⌘- / ⌘0 change only the
-  terminal text.
-- **Usage (Claude Code, Codex)** — the status bar shows, per tool, the 5-hour and weekly limit
-  percentages (`Claude 5h 42% · week 18%`, warning colour from 80 %, stronger from 95 %); click
-  for details (every limit window with a bar, reset time and "as of", including model-specific
-  windows when Claude Code reports them, then tokens: input / output / cache, per model, today,
-  last 7 days). Codex's percentages come from its session files (`~/.codex/sessions`), Claude
-  Code's tokens are estimated from `~/.claude/projects` (`CLAUDE_CONFIG_DIR` and `CODEX_HOME` are
-  honoured). Only numbers and timestamps are read, never conversations, and nothing is sent
-  anywhere; files are read only while the item is visible. Settings › Agents › Usage switches it
-  off, per tool, or chooses percentages / tokens / hidden per tool.
-- **Claude Code limits (%), opt-in** — Claude Code reports its limits only to its `statusLine`
-  command, so they need a bridge. Settings › Agents › Usage › *Show Claude Code limits (%)*
-  (off by default) changes exactly one thing in `<CLAUDE_CONFIG_DIR or ~/.claude>/settings.json`:
-  the `statusLine` key becomes `{ "type": "command", "command": "'…/vTerminal/usage/claude-status-hook.sh'" }`
-  (other fields of an existing object such as `padding` are kept; a backup
-  `settings.json.vterminal-<time>.bak` is written next to it first, the write is atomic, other keys
-  and the indentation stay, and a file that is not valid JSON is never touched). The small `sh`
-  hook saves only the `rate_limits` object (percentages and reset times) and a capture time to
-  `~/Library/Application Support/vTerminal/usage/claude-limits.json` (mode 0600) and then runs
-  your previous status line command unchanged with the same input, so an existing status line or
-  another app's hook keeps working. Turning it off puts the previous `statusLine` back exactly
-  (or removes the key if there was none); if you changed `statusLine` yourself in the meantime
-  vTerminal leaves it alone and says so. Without it the status bar shows Claude Code's token
-  estimate and the popover offers *Show limits in %…*. Still zero network; no conversation
-  content, folders, paths or costs are stored.
+  links, OSC 52 clipboard writes (asked first; reading is never allowed), find, ⌘-click on URLs
+  and `path:line:col`, jump between prompts (⌘↑ / ⌘↓). Shell integration for zsh, bash and fish
+  is injected without touching your dotfiles.
+- **Splits of anything** — every tab is a split layout of terminals, editors, previews, diffs and
+  search results; drag panes and files onto a pane's centre (stack) or edge (split).
+- **Explorer** — one FSEvents watcher per workspace, symlink handling (badges, cycles, broken
+  links), multi-select, cut / copy / paste with Finder, conflicts with Replace / Keep Both / Skip,
+  cancellable copies with progress, ⌘Z for the last move, rename, creation, Trash or Replace.
+- **Editor and previews** — CodeMirror 6 with lazily loaded languages; UTF-8 / UTF-16 and line
+  endings preserved; unsaved text survives quitting; external changes reload clean buffers and
+  offer Reload / Keep / Compare for dirty ones. Images, PDFs, diffs against `HEAD`.
+- **Search** — workspace search with ripgrep (streaming, regex, include / exclude), quick open
+  (⌘P), a command palette listing every command with its shortcut (⇧⌘P).
+- **Agent awareness** — in-band signals first (Claude Code's Program Status Protocol, OSC 9 /
+  777 / 99 notifications, the bell), then heuristics from the foreground process and output
+  activity; macOS notifications for sessions you are not looking at.
+- **English and Czech**, switched live, menus and notifications included.
+
+<!-- install:start -->
+
+### Download
+
+Get `vTerminal-<version>-mac-arm64.zip` from the
+[latest release](https://github.com/eLh0m3r0/vTerminal/releases/latest) (Apple silicon,
+macOS 14 or later). Each release also lists the archive's SHA-256; to check it:
+`shasum -a 256 vTerminal-*-mac-arm64.zip`.
+
+1. Unzip the archive and move `vTerminal.app` to `/Applications`.
+2. Open it. The build is ad-hoc signed and **not notarized** (there is no Apple Developer ID
+   behind it), so macOS refuses the first launch. Close the warning without moving the app to
+   the Trash.
+3. Open **System Settings › Privacy & Security**, scroll down to the message about vTerminal
+   and click **Open Anyway**, then choose **Open** in the warning that follows (macOS may ask
+   for your password). From then on vTerminal opens like any other app.
+
+Alternatively, remove the quarantine attribute that the download added, then open the app
+normally:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/vTerminal.app
+```
+
+Only do either for a download you trust — for example one whose checksum matches the release.
+
+<!-- install:end -->
+
+To update, quit vTerminal and replace the app. Terminals keep running meanwhile; when the
+session service of the old version is still running, the new one offers to restart it (terminals
+then come back from their snapshots) or to keep it for now.
 
 ## Keyboard shortcuts
 
-Every command can be rebound in Settings › Keyboard Shortcuts (conflicts are shown) and run from
-the command palette. Default shortcuts:
+Everything is a command: in the command palette (⇧⌘P), in the native menus, and rebindable in
+Settings › Keyboard Shortcuts (conflicts are shown). The ones to know first:
 
+| Shortcut     | Command                                               |
+| ------------ | ----------------------------------------------------- |
+| `⌘D` / `⇧⌘D` | Split right / down                                    |
+| `⌘T` / `⇧⌘T` | New terminal tab / new terminal outside a workspace   |
+| `⌘O` / `⇧⌘O` | Open a folder / connect to an SSH host as a workspace |
+| `⌘P` / `⇧⌘F` | Go to file / find in workspace                        |
+| `⇧⌘P`        | Command palette                                       |
+| `⌥⌘A`        | Go to the next waiting agent                          |
+| `⌘B` / `⌥⌘B` | Toggle the workspaces sidebar / the explorer          |
+| `⌘,`         | Settings                                              |
+
+<details>
+<summary>All default shortcuts (generated from the command registry)</summary>
+
+<!-- prettier-ignore-start -->
 <!-- shortcuts:start (generated by tests/unit/docs/readme.test.ts) -->
 
 #### App
@@ -282,233 +281,209 @@ the command palette. Default shortcuts:
 | `⌥⌘F` | Replace… | editor |
 
 <!-- shortcuts:end -->
+<!-- prettier-ignore-end -->
 
-## Settings and themes
+</details>
 
-16 built-in themes (vTerminal Dark/Light, Catppuccin Mocha/Latte, Tokyo Night, Dracula, Nord,
-Gruvbox Dark/Light, Solarized Dark/Light, One Dark, Rosé Pine/Dawn, GitHub Dark/Light), "follow
-system" with a light and a dark choice, custom themes (duplicate and edit every token with live
-preview, import/export JSON, import Ghostty themes and iTerm2 `.itermcolors`), accent colour, UI
-and terminal fonts, density, vibrancy and opacity, tab bar position, sidebar sides, pane header
-style, inactive pane dimming, scrollbars, minimum terminal contrast. Language: System, English or
-Čeština, switched live (menus and notifications too).
+## How it works
 
-## SSH workspaces
+```mermaid
+flowchart LR
+  subgraph app["vTerminal.app (Electron)"]
+    R["Renderer<br/>React · xterm.js · CodeMirror<br/>sandboxed, no Node"]
+    P["Preload<br/>typed bridge"]
+    M["Main process<br/>IPC · files · git · search<br/>settings · SSH / SFTP"]
+    R <--> P <--> M
+  end
+  D["vtermd session service<br/>bundled Node.js runtime<br/>headless terminal per session"]
+  S["shells and agents<br/>(PTYs)"]
+  H["SSH hosts<br/>system ssh · SFTP"]
+  M <-->|"unix socket 0600<br/>framed protocol"| D
+  D --- S
+  M --- H
+```
 
-A workspace can be a folder on an SSH host (⇧⌘O). vTerminal runs the **system `ssh`** with your
-`~/.ssh/config` (including `Include`, ProxyJump, agents such as 1Password, certificates,
-known_hosts), so everything OpenSSH supports keeps working. Authentication: the first terminal
-starts a ControlMaster connection; password, passphrase and host-key questions appear in that
-terminal, where you answer them. vTerminal never sees or stores passwords or keys and never
-accepts a host key itself. Files (explorer, editor, previews, search, quick open, git badges) go
-over the same connection with vTerminal's own SFTP client (`ssh -s sftp`); git and ripgrep run on
-the host when they are installed there, otherwise `grep`/`find` are used and the UI says so.
+The renderer is a sandboxed web page that can only call a narrow, schema-checked IPC contract.
+The main process owns every file operation and checks each path against what the user opened.
+Terminals do not live in the app at all: `vtermd`, a detached service on its own bundled
+Node.js runtime, owns the PTYs and keeps a headless xterm.js per session, so any window can
+attach later and receive an exact snapshot followed by the live stream. Output is flow-controlled
+end to end, so `cat` of a 100 MB file never freezes the window and ⌃C stays responsive.
 
-Limitations: remote folders do not update live (SFTP has no change notifications; they refresh on
-window focus, after vTerminal's own operations and on Refresh); remote shells get no shell
-integration, so following the working folder and prompt marks are local only; delete is
-permanent (always confirmed); uploads always copy, they never move; SFTP cannot carry extended
-attributes, ACLs or file flags. Optional: keep remote shells alive in remote `tmux`.
+The full picture — processes, the keystroke and reattach data flows, the path-access model,
+persistence and the test strategy — is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the
+visual system is in [docs/DESIGN.md](docs/DESIGN.md) and the product requirements in
+[docs/SPEC.md](docs/SPEC.md).
 
-## Sessions: what survives what
+### Sessions: what survives what
 
-Every terminal runs in **vtermd**, a small background service (on the official Node.js runtime the
-app ships for it, socket `0600` in a `0700` folder, peer uid checked). It keeps a headless copy of each terminal, so
-reattaching shows the exact screen and scrollback.
+| Event                                                      | What happens                                                                                                                                                         |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quit (default "keep sessions running")                     | Processes keep running; the next start reattaches every terminal ("still running — reattached"). "Ask" and "End all sessions" are settings; ⌥⌘Q quits and ends them. |
+| App or window crash                                        | The service is unaffected; the app reattaches when it starts again.                                                                                                  |
+| Layout lost (crash before saving, unreadable `state.json`) | Sessions are never ended behind your back: they appear in a **Recovered sessions** workspace.                                                                        |
+| Reboot / logout                                            | Processes end. Snapshots bring every terminal back in its last folder with its scrollback above a "session restored" divider.                                        |
+| Closing a tab or pane                                      | Ends its sessions (asks first while a program other than the shell runs).                                                                                            |
 
-| Event | What happens |
-|---|---|
-| Quit (default "keep sessions running") | Processes keep running; the next start reattaches every terminal ("still running — reattached"). "Ask" and "End all sessions" are settings; ⌥⌘Q quits and ends them. |
-| App or window crash | The service is unaffected; the app reattaches when it starts again. |
-| Layout lost (crash before saving, unreadable `state.json`) | Sessions are never ended behind your back: they appear in a **Recovered sessions** workspace (terminals only, no folder; SSH ones in one per host, still on that host). |
-| Reboot / logout | Processes end. Snapshots (written after output, on shutdown and on idle exit) bring every terminal back in its last folder with its scrollback above a "session restored" divider. |
-| Closing a tab or pane | Always ends its sessions (asks first while a program other than the shell runs). |
+The service quits by itself 30 s after its last session and client are gone.
 
-Unsaved editor text is kept the same way (hot exit). The service quits by itself 30 s after its
-last session and client are gone.
+## Security model
 
-## Agent awareness
-
-vTerminal recognises agent sessions (Claude Code, Codex, Gemini, aider, opencode — the list is a
-setting) and shows **working / waiting for input / done** on the pane, the tab, the sidebar and
-the Dock badge (number waiting). ⌥⌘A jumps to the next session that waits; the attention list in
-the status bar shows waiting and recently finished ones. A macOS notification is sent when a
-session you are not looking at starts waiting or finishes, or a long command ends; clicking it
-focuses that pane.
-
-How: first what the program says in-band — Claude Code's Program Status Protocol (OSC 7501, which
-vTerminal answers so Claude Code reports its state), OSC 9 / 777 / 99 notifications and the bell —
-then heuristics from the foreground process name and output activity ("waiting" after a quiet
-period). On SSH only the in-band signals count (the remote foreground program is unknown).
-Limits: Codex speaks no status protocol (heuristics only); the real CLIs were observed only at
-their first-run dialogs, so other states of theirs rely on the documented protocol and on
-heuristics.
-
-## Privacy
-
-- **Zero network.** vTerminal makes no requests and opens no connections of its own: no
-  telemetry, crash reports, update checks, remote fonts, CDNs or spell-check downloads. How it is
-  enforced: Chromium's background networking, component updates and similar services are switched
-  off; every renderer request that is not the app's own protocol is cancelled; a strict CSP; no
-  remote content, `webview`, navigation or `window.open`; all permission requests are denied. How
-  it is tested: an end-to-end test drives a full session (terminals, splits, settings, palette,
-  find) with Chromium's network log on and with `lsof` on every app process and the daemon, and
-  requires the log to contain nothing but a control probe and the sockets to be nothing but the
-  test driver's loopback port.
-- Your shells, `ssh`, `git` and the programs you run in terminals of course use the network as
-  they always do — that is your doing, not the app's.
-- **What is stored where** — everything in `~/Library/Application Support/vTerminal/`:
-  `settings.json` (your settings, human-editable), `state.json` (workspaces, tabs, layouts, window
-  and sidebar sizes, explorer folders, recent files), `sessions/` (terminal snapshots: screen and
-  scrollback of each terminal, so they contain whatever your terminals showed), `backups/` (unsaved
-  editor text), `grants.json` (files outside workspaces you opened deliberately), `session-origins.json`
-  (host and folder of each SSH session), `replace-journal.json` (SFTP replaces in progress),
-  `logs/` (size-capped local logs), `run/` (sockets), `Chromium/` (browser engine data). Nothing
-  leaves the Mac.
-
-## Security model (brief)
-
-- **Renderer**: sandboxed, context isolation, no Node, strict CSP, narrow validated IPC (every
-  argument schema-checked, sender checked). Markdown and HTML previews are sanitised and cannot run
-  scripts or load remote resources.
-- **Path access**: every file operation main performs for the window must be one you asked for —
-  inside the workspace's folder (changes also only through its real path, never through a symlink
-  pointing out of it), or a file that reached main through a trusted channel (a Finder drop, the
-  Finder clipboard, a ⌘-clicked terminal path main confirmed). Text that programs print, markdown
-  of a repository or remote listings can never steer it elsewhere. Opening your home folder or a
-  whole disk as a workspace is allowed but asks once, saying what it means.
-- **Clipboard**: programs may write to it (OSC 52) only from the focused terminal, after asking by
-  default; reading is never possible. Pastes are stripped of control characters and multi-line
+- **Renderer**: `sandbox`, context isolation, no Node, a strict CSP, no remote content,
+  `webview`, navigation or `window.open`; every IPC argument is schema-checked and the sender is
+  verified. Markdown and HTML previews are sanitised and cannot run scripts or load remote
+  resources.
+- **Path access**: every file operation the main process performs for the window must be one
+  you asked for — inside the workspace folder (changes only through its real path, never through
+  a symlink pointing out of it), or a file that reached the main process through a trusted
+  channel (a Finder drop, the Finder clipboard, a ⌘-clicked terminal path it confirmed). Text
+  that programs print, Markdown from a repository or remote listings cannot steer it elsewhere.
+- **Clipboard**: programs may write to it (OSC 52) only from the focused terminal and after
+  asking; reading is never possible. Pastes are stripped of control characters; multi-line
   pastes are confirmed.
-- **Electron fuses**: the release build has the Node inspector fuse off and runs with the hardened
-  runtime and two entitlements (JIT, unsigned libraries for the ad-hoc-signed native modules);
-  `NODE_OPTIONS` is off. `runAsNode` is off too: the session service runs on its own bundled
-  Node.js (official build, version and SHA-256 pinned, signed with the hardened runtime), so
-  `ELECTRON_RUN_AS_NODE=1 vTerminal -e …` starts the app and never runs a script. The session
-  service itself starts with a minimal environment (no `NODE_*`, `OPENSSL_*`, `SSL_CERT_*`, …)
-  and without an OpenSSL configuration; your shells still get your full environment. The app
-  refuses to start with switches that disable Chromium's sandbox or start its helper processes
-  through another program.
-- **Git calls** made by the app (branch, status, the HEAD version of a file) never run programs
-  chosen by a repository: no fsmonitor, hooks, repository filter drivers, submodule recursion, no
-  fetching of missing objects and no network transport, and none of the `GIT_*` variables the
-  app was started with.
-- **What this does not protect against: other programs running as you.** Like any terminal,
-  vTerminal runs whatever its shells are told to run, and every program running under your user
-  account can tell it to: by editing `~/.zshrc`, vTerminal's `settings.json` or `state.json`, or
-  by asking the session service (its socket only accepts processes of your user, but all of
-  them) to start a program. macOS attributes such a program to vTerminal. **Privacy permissions
-  you grant vTerminal (Files and Folders, Full Disk Access, …) are therefore effectively
-  available to every process running as your user** — exactly as with Terminal, iTerm2 and other
-  terminal apps. Do not grant vTerminal Full Disk Access unless you need it; grant individual
-  folders instead when macOS asks.
+- **Session service**: socket `0600` in a `0700` folder, peer user id checked with
+  `getpeereid`; it starts with a minimal environment and no OpenSSL configuration, while your
+  shells still get your full environment.
+- **Electron fuses and signing**: `runAsNode`, `NODE_OPTIONS` and the Node inspector are off in
+  the release build; ASAR integrity validation is on; hardened runtime with two entitlements
+  (JIT, and loading the ad-hoc-signed native modules). The app refuses to start with switches
+  that disable Chromium's sandbox.
+- **Git calls made by the app** (branch, status, the `HEAD` version of a file) never run programs
+  chosen by a repository: no hooks, fsmonitor, filter drivers, submodule recursion, lazy fetches
+  or network transports.
+- **Not protected against: other programs running as you.** Like every terminal, vTerminal runs
+  what its shells are told to run, and any process of your user can tell it to (by editing
+  `~/.zshrc`, the app's settings, or through the session socket). Privacy permissions you grant
+  vTerminal (Files and Folders, Full Disk Access) are therefore effectively available to every
+  process running as you — as with Terminal or iTerm2. Grant individual folders rather than Full
+  Disk Access.
 
-## Build, test, package, install
+Reporting a vulnerability: see [SECURITY.md](SECURITY.md).
 
-Requirements: macOS 14+ on Apple silicon, Node.js 24, Xcode Command Line Tools (for the two native
-modules), git. Installing dependencies needs the network once (npm, the Electron binary), and so
-does the first `npm run package` (the pinned Node.js for the session service, checked against its
-SHA-256 and cached); the app never does.
+### What is stored where
+
+Everything lives in `~/Library/Application Support/vTerminal/`: `settings.json` (human-editable,
+applied live), `state.json` (workspaces, tabs, layouts), `sessions/` (terminal snapshots — they
+contain whatever your terminals showed), `backups/` (unsaved editor text), `grants.json`,
+`session-origins.json`, `replace-journal.json`, `logs/` (size-capped), `run/` (sockets) and
+`Chromium/`. Nothing leaves the Mac. The usage display reads `~/.claude/projects` and
+`~/.codex/sessions` (or `CLAUDE_CONFIG_DIR` / `CODEX_HOME`) — numbers and timestamps only, never
+conversation content, and only while the item is visible. Claude Code reports its limits in
+percent only to its status line command; Settings › Agents & Notifications › Usage › _Show Claude Code limits
+(%)_ (off by default) installs a small hook there that saves just those numbers and then runs
+your previous status line command unchanged; turning it off restores your setting exactly.
+
+## Build from source
+
+Requirements: macOS 14+ on Apple silicon, Node.js 24 (`.nvmrc`), Xcode Command Line Tools (for
+the native addon), git. Installing dependencies needs the network once, and so does the first
+`npm run package` (it downloads the pinned Node.js runtime for the session service and checks
+its SHA-256); the app never does.
 
 ```sh
-git clone <this repository> vterminal && cd vterminal
-npm ci                 # dependencies, Electron binary, native module (vtnative)
+git clone https://github.com/eLh0m3r0/vTerminal.git && cd vTerminal
+npm ci                 # dependencies, the Electron binary, the native addon
 npm run dev            # run from source (own app data: ~/Library/Application Support/vTerminal-dev)
 npm run check          # typecheck + lint + unit/integration tests + build + end-to-end tests
 npm run package        # dist/mac-arm64/vTerminal.app (release) and an inspectable test build
-npm run smoke          # tests both packaged builds
-npm run perf           # performance budgets on the packaged builds (see below)
-ditto dist/mac-arm64/vTerminal.app /Applications/vTerminal.app   # install
 ```
 
-`npm run build`, `dev` and `test` rebuild the native module by themselves when its sources
-changed. `npm run dev` keeps its own app data folder and its own session service, so running from
-source never touches (or adopts the session service of) the installed app; `VTERM_HOME=<folder>`
-chooses the app data folder explicitly. Tests never touch your real data: every run uses a
-temporary app folder, its own session service and its own SSH server on localhost, and checks that
-no process is left behind.
+`npm run dev` keeps its own app data and its own session service, so it never touches an
+installed copy. How releases are made: [docs/RELEASING.md](docs/RELEASING.md). How to
+contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Uninstall
+## Testing and quality
 
-1. End the session service and its terminals: in vTerminal choose **vTerminal › Quit and End All
-   Sessions**. (With sessions kept running, the service `vtermd` stays in the background after
-   you quit — that is how terminals survive; it ends by itself 30 s after its last session and
-   client are gone. To end it without the app: `pkill -f vtermd`, which also ends its shells.)
-2. Delete the app: `/Applications/vTerminal.app`.
-3. Delete its data, if you do not want to keep it: `~/Library/Application Support/vTerminal/`
-   (settings, workspaces, terminal snapshots, unsaved editor text, logs, sockets, browser-engine
-   data — see Privacy above) and `~/Library/Preferences/dev.vterminal.app.plist` (window
-   preferences macOS keeps for every app). vTerminal installs nothing else: no login items,
-   launch agents, helpers, shell configuration or files elsewhere.
-4. If you turned on *Show Claude Code limits (%)*, turn it off first (Settings › Agents › Usage):
-   that restores your previous Claude Code `statusLine` exactly. Otherwise
-   `~/.claude/settings.json` keeps pointing at the hook file in step 3 (which then no longer
-   exists; Claude Code merely shows an empty status line) and you can put your previous command
-   back by hand from the `settings.json.vterminal-*.bak` backup.
-5. Optionally revoke what you granted it in **System Settings › Privacy & Security** (Files and
-   Folders, Full Disk Access, Notifications), or `tccutil reset All dev.vterminal.app`.
+- **Unit and integration tests (Vitest)** — 1,755 tests in 130 files: the split-layout tree
+  (including property-based tests with fast-check), the IPC schemas and path-access rules, the
+  daemon protocol and snapshot serialisation (random screens round-tripped cell by cell), the
+  SFTP client against the system `sftp-server`, git isolation against hostile repositories,
+  shell integration on bash 3.2 and 5, theme contrast in all 16 themes, English / Czech key
+  parity, and the README's shortcut tables.
+- **End-to-end tests (Playwright driving the real Electron app)** — 192 tests in 45 files:
+  terminals and TUIs (vim, less, nano, top, man, `git log`), unicode widths, mouse, paste,
+  100 MB floods, resize under output, session persistence and recovery, explorer drag and drop
+  with real files, SSH and SFTP against a throw-away `sshd` on localhost, agents (fake agent
+  processes, never real ones), settings, themes, the zero-network check, and layout sweeps at
+  narrow pane sizes.
+- **The packaged app** is checked as shipped: `npm run package` verifies the signature, hardened
+  runtime, entitlements and Electron fuse wire of each build, and the packaged tests start the
+  real binary, run a command through the session service and check that
+  `ELECTRON_RUN_AS_NODE=1` and `--inspect` cannot turn the app into a script runner.
+- **Isolation**: every test run uses its own temporary app folder, its own session service and
+  SSH server, and fails if a process is left behind. `VTERM_E2E_HIDDEN=1` keeps every window
+  of a run invisible (no Dock icon, no focus changes), so the suite can run while you work.
+- **Honest note on flakiness**: the end-to-end suite runs four app windows in parallel and allows
+  **one retry** per test. Over 13 full runs, about one test in 300 failed once — always a pointer-
+  or focus-driven one, a different one each time, each passing on its own; retried tests are
+  reported as flaky rather than hidden.
+- **CI** (GitHub Actions, Apple silicon): typecheck, lint, formatting and the Vitest suites on
+  every push. The end-to-end suite is not part of every push; it can be started by hand from the
+  workflow page.
 
-## Performance
+### Performance
 
-Measured with `npm run perf` on the packaged app (Apple M1 Max, 64 GB, macOS 26.2); budgets from the
-specification are asserted by the test.
+Measured with `npm run perf` on the packaged app on 2026-11-29 (Apple M1 Max, 64 GB, macOS 26.2,
+with other work running: load average ≈ 11–20). The budgets are asserted by the test.
 
 <!-- perf:start -->
-Measured 2026-11-29 (load average ≈ 11–20 from other work on the machine; quiet-machine numbers
-are typically lower):
 
-| Measurement | Result | Budget |
-|---|---|---|
-| Cold start → first prompt usable, release build (median of 5, new app data and session service each time) | 563 ms | ≤ 800 ms |
-| The same, inspectable test build | 552 ms | ≤ 800 ms |
-| First launch of a freshly built or re-signed copy (once: macOS verifies the new signature) | ≈ 2.3 s | reported |
-| Window shown → visible terminal reattached | 37 ms | — |
-| Reattach to 10 running sessions | 400–430 ms | ≤ 500 ms |
-| Keystroke → echo on screen (median) | 6.3 ms | ≤ 1 frame in our code |
-| First ⇧⌘P (keydown → palette on screen) | 15 ms | < 100 ms |
-| Memory (physical footprint, as Activity Monitor's Memory column), 1 workspace with 1 terminal, all processes | ≈ 230 MB | ≤ 350 MB |
-| Extra memory per background terminal (steady) | 1.8 MB | ≤ 8 MB |
-| Idle CPU, app / session service | 0.1 % / 0 % | < 0.5 % |
-| `cat` of 100 MB: ⌃C → output stops / prompt back | 8–19 ms / 10–25 ms | ≤ 200 ms |
-| Initial renderer JavaScript (before lazy chunks) | 436 KiB | test budget 480 KiB |
+| Measurement                                                             | Result             | Budget                |
+| ----------------------------------------------------------------------- | ------------------ | --------------------- |
+| Cold start → first prompt usable, release build (median of 5)           | 563 ms             | ≤ 800 ms              |
+| Reattach to 10 running sessions                                         | 400–430 ms         | ≤ 500 ms              |
+| Keystroke → echo on screen (median)                                     | 6.3 ms             | ≤ 1 frame in our code |
+| First ⇧⌘P (keydown → palette on screen)                                 | 15 ms              | < 100 ms              |
+| Memory, 1 workspace with 1 terminal, all processes (physical footprint) | ≈ 230 MB           | ≤ 350 MB              |
+| Extra memory per background terminal (steady)                           | 1.8 MB             | ≤ 8 MB                |
+| Idle CPU, app / session service                                         | 0.1 % / 0 %        | < 0.5 %               |
+| `cat` of 100 MB: ⌃C → output stops / prompt back                        | 8–19 ms / 10–25 ms | ≤ 200 ms              |
+
 <!-- perf:end -->
+
+The first launch of a freshly built or downloaded copy takes longer (≈ 2.3 s measured) while
+macOS verifies the new signature once.
 
 ## Known limitations
 
-- Not automated (cannot be driven by the test harness): real drags from and to Finder (simulated
-  with real files and real DOM drop events), drops on the Dock icon, native traffic lights,
-  notification permission (macOS asks once; vTerminal cannot tell whether you declined), IME
-  composition, VoiceOver, WebGL glyph rendering (the DOM renderer is what the tests read).
-- Agent states of the real `claude` and `codex` CLIs were captured only at their first-run
-  dialogs; other states rely on the documented protocol and on heuristics. Codex: heuristics only.
-- Shell integration: on macOS's bash 3.2 a command line that is only a subshell (`( … )`) gets no
-  prompt marks (bash runs no DEBUG trap for it), and a `bind -x` key binding counts as the start
-  of a command (bash 3.2 does not say that a binding runs); a `PROMPT_COMMAND` exported by your
-  bash login files stays in that shell (it is not passed on to programs started in it, as it
-  would carry vTerminal's hooks); after `exec zsh` or `exec bash` in a terminal the new shell has
-  no integration (no prompt marks, the folder is found without it) — open a new tab instead;
-  remote shells get no integration.
-- Prompt marks (⌘↑ / ⌘↓) are not part of session snapshots: after a reattach — and when a new
-  terminal's first prompt was printed before the window attached to it — only later prompts are
-  marked. Scrollback depth in the window can be shorter than the service's after many resizes
-  during heavy output (the screen itself matches).
-- Automated terminal compatibility checks cover vim, less, nano (macOS ships UW PICO), top, man and
-  `git log`; htop and tmux are not covered. The kitty keyboard protocol is not offered (xterm.js 6
-  lacks it).
-- macOS privacy permissions (Files and Folders, …) are tied to the signature: an ad-hoc signed
-  build gets a new identity with every build, so macOS asks again after reinstalling.
-- The first launch of a freshly built or installed copy is slower (macOS verifies the new
-  signature once); see Performance.
-- Chromium's GPU process returns the memory of released WebGL contexts only slowly.
-- SSH: see the limitations above; with password-only hosts and sshd's `MaxSessions` exhausted,
-  file access over the shared connection is unavailable until sessions are freed. SSH sessions
-  started by vTerminal 0.1 builds before this release cannot be restarted from "Recovered
-  sessions" (their host was not recorded).
-- A local Replace interrupted by a crash or power loss leaves the original in the Trash.
-- Not in this version (deliberately deferred): the `vterm` command-line helper, a per-pane "running
-  for N min" indicator, two-way scroll sync between editor and Markdown preview (it is one way,
-  editor → preview).
+- **Not notarized.** Releases are ad-hoc signed without an Apple Developer ID, so Gatekeeper
+  needs the one-time approval described under [Download](#download). macOS privacy permissions
+  are tied to the signature, so they are asked for again after installing a new build.
+- macOS on Apple silicon only; no Windows, Linux or Intel builds.
+- SSH: remote folders do not update live (SFTP has no change notifications; they refresh on
+  window focus, after vTerminal's own operations and on Refresh); remote shells get no shell
+  integration; remote delete is permanent (always confirmed); SFTP cannot carry extended
+  attributes, ACLs or file flags.
+- Agent states of the real `claude` and `codex` CLIs were checked live only at their first-run
+  dialogs; other states rely on the documented protocol and on heuristics. Codex speaks no
+  status protocol, so it is heuristics only.
+- Not covered by automated tests: real drags from and to Finder (simulated with real files and
+  real DOM drop events), drops on the Dock icon, IME composition, VoiceOver, WebGL glyph
+  rendering. htop and tmux are checked by hand only.
+- Prompt marks (⌘↑ / ⌘↓) are not part of session snapshots, so after a reattach only later prompts
+  are marked. The kitty keyboard protocol is not offered (xterm.js 6 lacks it).
+- Not in this version: a `vterm` command-line helper, a per-pane "running for N min" indicator,
+  two-way scroll sync between the editor and the Markdown preview.
 
-## License
+## Uninstall
 
-MIT — see [LICENSE](LICENSE).
+1. In vTerminal choose **vTerminal › Quit and End All Sessions** (or `pkill -f vtermd`, which
+   also ends its shells).
+2. If you turned on _Show Claude Code limits (%)_, turn it off first: that restores your
+   previous Claude Code `statusLine`.
+3. Delete `/Applications/vTerminal.app`, and if you do not want to keep your data,
+   `~/Library/Application Support/vTerminal/` and `~/Library/Preferences/dev.vterminal.app.plist`.
+   vTerminal installs nothing else: no login items, launch agents or shell configuration.
+4. Optionally revoke its permissions in System Settings › Privacy & Security, or
+   `tccutil reset All dev.vterminal.app`.
+
+## How it was built
+
+vTerminal was designed and directed by its author — product decisions, specification, design
+review and acceptance — and implemented with Claude Code acting as an AI pair programmer and as a
+team of agents working on parallel feature tracks. Independent review rounds (code, UX and a
+final QA pass) preceded the release, and their findings were fixed with tests.
+
+## Licence
+
+MIT — Copyright (c) 2026 Václav Mudra. See [LICENSE](LICENSE).

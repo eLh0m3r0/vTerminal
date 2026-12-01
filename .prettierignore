@@ -9,4 +9,3 @@ native/vtnative/build
 build/*.icns
 docs/screenshots
 package-lock.json
-docs
