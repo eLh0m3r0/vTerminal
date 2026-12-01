@@ -28,6 +28,8 @@ npm run check           # all of the above except formatting
   invisible (no Dock icon, no focus changes), so the suite can run while you work.
 - The end-to-end suite runs four app windows in parallel and retries a failed test once; a test
   that only passes on retry is reported as flaky — treat that as a bug to look at.
+- The SSH integration tests run against a throw-away `sshd` on this Mac and expect `rg` on it,
+  as on a server: `brew install ripgrep`.
 - Tests always use a temporary app folder, their own session service and their own SSH server on
   localhost. Never point a test at your real app data, `~/.ssh`, or real AI agents.
 - After changing commands or their titles, regenerate the README shortcut tables:

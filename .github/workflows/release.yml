@@ -23,6 +23,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # The SSH integration tests search with the "remote" host's own ripgrep, as on a server
+      # (the sshd under test is this machine).
+      - name: Install ripgrep
+        run: brew install ripgrep
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
 
       - name: Version in package.json equals the tag
         id: version
