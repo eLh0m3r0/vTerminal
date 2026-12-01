@@ -245,7 +245,8 @@ piece of logic is covered where it is cheapest to cover.
   Over 13 full runs, about one test in 300 failed once (pointer- or focus-driven ones, a
   different one each time, each passing on its own); retried tests are reported as flaky.
 - **CI** runs typecheck, lint, formatting and both Vitest projects on an Apple-silicon runner for
-  every push; the end-to-end suite can be run there on demand.
+  every push. The end-to-end suite runs locally before each release: on a hosted runner its SSH
+  tests (which expect a zsh login shell) and timing-bound tests failed.
 
 Details and helpers: [Appendix F](#appendix-f-tests-and-helpers).
 

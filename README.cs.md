@@ -427,8 +427,10 @@ nedotkne. Jak vznikají vydání: [docs/RELEASING.md](docs/RELEASING.md). Jak p�
   vždy takový, který pracuje s ukazatelem nebo fokusem, pokaždé jiný a samostatně vždy prošel;
   opakované testy se hlásí jako nestabilní, neschovávají se.
 - **CI** (GitHub Actions, Apple Silicon): kontrola typů, lint, formátování a sady Vitestu při
-  každém pushi. End-to-end sada součástí každého pushe není; dá se spustit ručně ze stránky
-  workflow.
+  každém pushi. End-to-end sada v CI **neběží**: při jednom pokusu na macOS runneru GitHubu prošlo
+  181 ze 192 testů, 1 až napodruhé a 10 selhalo — testy SSH (přihlašovací shell účtu na runneru
+  je bash, testy čekají zsh) a testy vázané na čas na jeho třech jádrech (složka s 10 000 položkami,
+  záplava 100 MB). Spouští se lokálně, se skrytými okny, před každým vydáním.
 
 ### Výkon
 

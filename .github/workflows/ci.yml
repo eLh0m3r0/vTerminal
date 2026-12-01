@@ -6,11 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      e2e:
-        description: Also run the Playwright end-to-end suite (hidden windows)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -44,27 +39,6 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npx vitest run
-
-  e2e:
-    name: End-to-end tests (manual)
-    # Not part of every push: see "Testing" in README.md.
-    if: github.event_name == 'workflow_dispatch' && inputs.e2e
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      VTERM_E2E_HIDDEN: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      # The SSH integration tests search with the "remote" host's own ripgrep, as on a server
-      # (the sshd under test is this machine).
-      - name: Install ripgrep
-        run: brew install ripgrep
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
-      - run: npm ci
-      - run: npm run e2e
+      # The Playwright end-to-end suite is not run here: on a hosted runner its SSH tests assume a
+      # zsh login shell and its timing-bound tests are too slow (see "Testing" in README.md).
+      # Run it locally before a release: VTERM_E2E_HIDDEN=1 npm run e2e.

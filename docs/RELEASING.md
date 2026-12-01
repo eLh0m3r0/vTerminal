@@ -59,9 +59,9 @@ workflow's environment; a fix in the code needs a new version (tags are never mo
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request to `main` on an Apple-silicon
-runner: `npm ci`, typecheck, lint, `format:check` and `npx vitest run`. The end-to-end suite
-launches Electron windows and is not part of every push; start it by hand with _Run workflow_
-and the _e2e_ option (it runs with `VTERM_E2E_HIDDEN=1`).
+runner: `npm ci`, typecheck, lint, `format:check` and `npx vitest run`. The end-to-end suite is
+not part of CI — on a hosted runner its SSH tests (they expect a zsh login shell) and its
+timing-bound tests fail — so step 2 above (`VTERM_E2E_HIDDEN=1 npm run check`) is what covers it.
 
 ## Signing and notarization (not set up)
 

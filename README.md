@@ -418,8 +418,10 @@ contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
   or focus-driven one, a different one each time, each passing on its own; retried tests are
   reported as flaky rather than hidden.
 - **CI** (GitHub Actions, Apple silicon): typecheck, lint, formatting and the Vitest suites on
-  every push. The end-to-end suite is not part of every push; it can be started by hand from the
-  workflow page.
+  every push. The end-to-end suite is **not** run in CI: tried once on GitHub's macOS runner, 181
+  of 192 tests passed, 1 only on retry and 10 failed — the SSH tests (the runner account's login
+  shell is bash, the tests expect zsh) and timing-bound ones on its three cores (a 10 000-entry
+  folder, a 100 MB flood). It runs locally, in hidden-window mode, before every release.
 
 ### Performance
 
