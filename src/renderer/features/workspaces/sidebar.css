@@ -472,9 +472,8 @@
   height: calc(var(--control-md) + 2 * var(--space-1));
   padding: 0 var(--space-2);
   border-top: 1px solid var(--color-border);
-  /* The query below is in em of this size, so it scales with the interface size. */
-  font-size: var(--text-md);
-  container: action-bar / inline-size;
+  /* Never narrower than its buttons: the sidebar's minimum grows with the interface size
+     (leftSidebarMinWidth in theme/appearance-values.ts mirrors these sizes). */
 }
 .action-bar__buttons {
   display: flex;
@@ -488,16 +487,4 @@
 }
 .action-bar__buttons {
   flex: 1;
-}
-.action-bar .toolbar-more {
-  display: none;
-}
-/* Too narrow for all of them (large interface size in a slim sidebar): "…" offers the rest. */
-@container action-bar (max-width: 15em) {
-  .action-bar [data-action-overflow] {
-    display: none;
-  }
-  .action-bar .toolbar-more {
-    display: inline-flex;
-  }
 }

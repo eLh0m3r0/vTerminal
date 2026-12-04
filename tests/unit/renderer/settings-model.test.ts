@@ -17,9 +17,12 @@ import {
   optionalMessage,
   settingLabel,
 } from '../../../src/renderer/features/settings/labels';
+import { SIDEBAR_LIMITS } from '@shared/state/schema';
 import {
+  ACTION_BAR_BUTTONS,
   appearanceAttributes,
   appearanceVariables,
+  leftSidebarMinWidth,
 } from '../../../src/renderer/theme/appearance-values';
 
 describe('settings descriptor ↔ schema parity', () => {
@@ -126,6 +129,37 @@ describe('appearance settings as CSS', () => {
     expect(vars['--font-ui']).toContain('-apple-system');
     const custom = appearanceVariables({ ...values, 'appearance.uiFontFamily': 'Inter' });
     expect(custom['--font-ui']?.startsWith('Inter, ')).toBe(true);
+  });
+
+  it('widens the workspaces sidebar minimum so every action bar button fits', () => {
+    const storedMin = SIDEBAR_LIMITS.left.min;
+    // At the default size the stored minimum already fits them.
+    expect(leftSidebarMinWidth(defaultSettings(), storedMin)).toBe(storedMin);
+    for (const density of ['comfortable', 'compact'] as const) {
+      for (let size = 11; size <= 20; size++) {
+        const values = {
+          ...defaultSettings(),
+          'appearance.uiFontSize': size,
+          'appearance.density': density,
+        };
+        const vars = appearanceVariables(values);
+        const px = (name: string): number => Number.parseFloat(vars[name] ?? 'NaN');
+        // The same sizes the bar is drawn with (sidebar.css › .action-bar), plus the border.
+        const needed =
+          ACTION_BAR_BUTTONS * px('--control-md') +
+          (ACTION_BAR_BUTTONS - 1) * px('--space-1') +
+          2 * px('--space-2') +
+          1;
+        const min = leftSidebarMinWidth(values, storedMin);
+        expect(min).toBeGreaterThanOrEqual(needed);
+        expect(min).toBeLessThanOrEqual(Math.max(storedMin, Math.ceil(needed)));
+        expect(min).toBeLessThanOrEqual(SIDEBAR_LIMITS.left.max);
+      }
+    }
+    // The largest interface size needs more than the stored minimum.
+    expect(
+      leftSidebarMinWidth({ ...defaultSettings(), 'appearance.uiFontSize': 20 }, storedMin),
+    ).toBeGreaterThan(storedMin);
   });
 
   it('exposes layout options as attributes', () => {

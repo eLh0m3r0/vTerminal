@@ -2,44 +2,37 @@
  * The action bar at the foot of the workspaces sidebar (docs/DESIGN.md › Actions): the app-level
  * things a daily user should not have to dig out of the keyboard shortcuts — Settings, the
  * command palette, Go to File, Find in Workspace and the light/dark switch. Every button runs a
- * command from the registry (title, shortcut in the tooltip, enabled state); a sidebar too narrow
- * for all of them keeps the first and offers the rest under "…". Hidden by
- * `appearance.actionBar`.
+ * command from the registry (title, shortcut in the tooltip, enabled state). All of them are always
+ * shown: the sidebar's minimum width grows with the interface size so they fit
+ * (`leftSidebarMinWidth`, ACTION_BAR_BUTTONS). Hidden by `appearance.actionBar`.
  */
 import { formatKeybinding } from '@shared/commands/keybinding';
 import { getCommand } from '@shared/commands';
 import { IconButton } from '../../components/Button';
 import type { IconName } from '../../components/Icon';
-import { ToolbarOverflow } from '../../components/ToolbarOverflow';
-import { isEnabled, keybindingFor, runCommand } from '../../commands/registry';
+import { keybindingFor, runCommand } from '../../commands/registry';
 import { useT } from '../../i18n';
 import { useSettings } from '../../store/settings';
 
 interface Action {
   readonly command: string;
   readonly icon: IconName;
-  /** Goes under "…" first when the sidebar is narrow. */
-  readonly secondary?: boolean;
+  /** Also shown in the collapsed rail. */
+  readonly rail?: boolean;
 }
 
 function useActions(): readonly Action[] {
   const dark = useSettings((state) => state.theme.kind === 'dark');
   return [
-    { command: 'app.openSettings', icon: 'settings' },
-    { command: 'palette.commands', icon: 'command' },
+    { command: 'app.openSettings', icon: 'settings', rail: true },
+    { command: 'palette.commands', icon: 'command', rail: true },
     { command: 'search.quickOpen', icon: 'search' },
-    { command: 'search.inWorkspace', icon: 'findInFiles', secondary: true },
-    { command: 'view.toggleColorScheme', icon: dark ? 'sun' : 'moon', secondary: true },
+    { command: 'search.inWorkspace', icon: 'findInFiles' },
+    { command: 'view.toggleColorScheme', icon: dark ? 'sun' : 'moon' },
   ];
 }
 
-function ActionButton({
-  action,
-  rail,
-}: {
-  readonly action: Action;
-  readonly rail?: boolean;
-}): React.JSX.Element | null {
+function ActionButton({ action }: { readonly action: Action }): React.JSX.Element | null {
   const t = useT();
   const command = getCommand(action.command);
   if (!command) return null;
@@ -49,7 +42,6 @@ function ActionButton({
       icon={action.icon}
       label={t(command.titleKey, command.titleParams)}
       data-action={action.command}
-      {...(action.secondary && !rail ? { 'data-action-overflow': '' } : {})}
       {...(binding ? { shortcut: formatKeybinding(binding) } : {})}
       onClick={() => {
         runCommand(action.command);
@@ -71,24 +63,6 @@ export function ActionBar(): React.JSX.Element | null {
           <ActionButton key={action.command} action={action} />
         ))}
       </div>
-      <ToolbarOverflow
-        actions={actions
-          .filter((action) => action.secondary)
-          .flatMap((action) => {
-            const command = getCommand(action.command);
-            if (!command) return [];
-            return [
-              {
-                id: action.command,
-                label: t(command.titleKey, command.titleParams),
-                enabled: isEnabled(command),
-                run: () => {
-                  runCommand(action.command);
-                },
-              },
-            ];
-          })}
-      />
     </div>
   );
 }
@@ -101,10 +75,9 @@ export function RailActions(): React.JSX.Element | null {
   return (
     <>
       {actions
-        .filter((action) => !action.secondary)
-        .slice(0, 2)
+        .filter((action) => action.rail)
         .map((action) => (
-          <ActionButton key={action.command} action={action} rail />
+          <ActionButton key={action.command} action={action} />
         ))}
     </>
   );

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { formatKeybinding } from '@shared/commands/keybinding';
-import type { Tab, Workspace } from '@shared/state/schema';
+import { SIDEBAR_LIMITS, type Tab, type Workspace } from '@shared/state/schema';
 import { WORKSPACE_COLORS, type WorkspaceColor } from '@shared/themes/types';
 import { IconButton } from '../../components/Button';
 import { Icon } from '../../components/Icon';
@@ -45,6 +45,7 @@ import { WorkspaceAgents } from '../agents/WorkspaceAgents';
 import { TabTitle } from '../tabs/TabTitle';
 import { tabStatusLabel, useTabStatus } from '../tabs/useTabInfo';
 import { focusActivePane } from '../../workbench/focus';
+import { leftSidebarMinWidth } from '../../theme/appearance-values';
 import { ActionBar, RailActions } from './ActionBar';
 import { SidebarResizer } from './SidebarResizer';
 import './sidebar.css';
@@ -617,7 +618,12 @@ export function LeftSidebar({ rail }: { readonly rail: boolean }): React.JSX.Ele
   const t = useT();
   const workspaces = useWorkspaces(useShallow((state) => projectWorkspaces(state.workspaces)));
   const activeId = useWorkspaces((state) => state.activeWorkspaceId);
-  const width = useWorkspaces((state) => state.leftSidebar.width);
+  const storedWidth = useWorkspaces((state) => state.leftSidebar.width);
+  // A larger interface size widens the minimum so every action bar button fits.
+  const minWidth = useSettings((state) =>
+    leftSidebarMinWidth(state.values, SIDEBAR_LIMITS.left.min),
+  );
+  const width = Math.max(storedWidth, minWidth);
   const [fileDrop, setFileDrop] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   if (rail) return <Rail />;
@@ -699,7 +705,7 @@ export function LeftSidebar({ rail }: { readonly rail: boolean }): React.JSX.Ele
         side="left"
         width={width}
         onResize={(next) => {
-          setLeftSidebar({ width: next });
+          setLeftSidebar({ width: Math.max(next, minWidth) });
         }}
       />
     </nav>

@@ -68,13 +68,23 @@ test('the action bar runs its commands, shows their shortcuts and can be hidden'
   }
 });
 
-test('a narrow sidebar keeps the first actions and offers the rest under "…"', async () => {
-  const vt = await launchWithWorkspace({ settings: { 'appearance.uiFontSize': 16 } });
+test('the narrowest sidebar at a large interface size still shows every action', async () => {
+  const vt = await launchWithWorkspace({ settings: { 'appearance.uiFontSize': 20 } });
   try {
     const { page } = vt;
+    const resizer = page.getByRole('separator', { name: 'Resize sidebar' }).first();
+    await resizer.focus();
+    for (let step = 0; step < 30; step++) await page.keyboard.press('ArrowLeft');
     const bar = page.getByRole('toolbar', { name: 'App actions' });
-    await expect(bar.locator('[data-action="search.inWorkspace"]')).toBeHidden();
-    await expect(bar.getByRole('button', { name: 'More actions' })).toBeVisible();
+    for (const command of [
+      'app.openSettings',
+      'palette.commands',
+      'search.quickOpen',
+      'search.inWorkspace',
+      'view.toggleColorScheme',
+    ])
+      await expect(bar.locator(`[data-action="${command}"]`)).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'More actions' })).toHaveCount(0);
     // Nothing spills out of the sidebar.
     const overflow = await bar.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);

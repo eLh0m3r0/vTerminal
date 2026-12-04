@@ -45,7 +45,25 @@ const SYSTEM_UI_FONT =
 /** Interface size presets (Settings › Appearance) in px of body text. */
 export const UI_SIZE_PRESETS = { small: 12, default: DEFAULT_UI_SIZE, large: 15 } as const;
 
-const half = (value: number): string => `${Math.round(value * 2) / 2}px`;
+const halfPx = (value: number): number => Math.round(value * 2) / 2;
+const half = (value: number): string => `${halfPx(value)}px`;
+
+/** Buttons in the workspaces sidebar's action bar (ActionBar.tsx), all always shown. */
+export const ACTION_BAR_BUTTONS = 5;
+
+/**
+ * The narrowest the workspaces sidebar may be at these settings: its stored minimum, or wider
+ * when the interface size needs it for every action bar button (`.action-bar` in sidebar.css:
+ * buttons of `--control-md`, `--space-1` apart, `--space-2` padding, the 1 px border).
+ */
+export function leftSidebarMinWidth(values: Settings, storedMin: number): number {
+  const scale = values['appearance.uiFontSize'] / BASE_UI_SIZE;
+  const button = Math.round(METRICS[values['appearance.density']]['control-md'] * scale);
+  const gap = halfPx(SPACE_SCALE[1] * scale);
+  const padding = halfPx(SPACE_SCALE[2] * scale);
+  const needed = ACTION_BAR_BUTTONS * button + (ACTION_BAR_BUTTONS - 1) * gap + 2 * padding + 1;
+  return Math.max(storedMin, Math.ceil(needed));
+}
 
 export function appearanceVariables(values: Settings): Record<string, string> {
   const vars: Record<string, string> = {};

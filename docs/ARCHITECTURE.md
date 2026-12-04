@@ -1094,8 +1094,9 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
   reports hidden edges with `useEdgeFade(strip, tabCount)`, keeps the active tab in view and
   then shows **All tabs** (a native menu of the titles as the strip shows them).
 - **Action bar** (`workspaces/ActionBar.tsx`): command ids → icon buttons (title and shortcut
-  from the registry), `RailActions` for the rail, secondary ones under `ToolbarOverflow` below a
-  container width in `em` (scales with the interface size); `appearance.actionBar` hides it.
+  from the registry), `RailActions` for the rail; no overflow menu — the sidebar's minimum width
+  is `leftSidebarMinWidth` (`theme/appearance-values.ts`: the stored 180 px, or wider when the
+  interface size needs it for every button); `appearance.actionBar` hides it.
   `view.toggleColorScheme` writes `appearance.colorScheme` to the kind not showing now.
 - **Markdown views** (`editor/markdownMode.tsx`, `EditorView.tsx MarkdownEditor`): editor
   item prop `view`; the header switch comes from the item type's `HeaderControls`

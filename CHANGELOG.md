@@ -3,6 +3,12 @@
 User-facing changes of each release. Versions follow [semantic versioning](https://semver.org);
 the GitHub Release of each version carries the same entry.
 
+## Unreleased
+
+- **Action bar**: Find in Workspace and the light/dark switch no longer go under "…" in a narrow
+  workspaces sidebar; all five buttons are always shown. At a larger interface size the sidebar
+  cannot be made narrower than they need.
+
 ## [0.1.2] — 2026-12-01
 
 The first release published on GitHub: the app of 0.1.0 (its features are listed below), one fix,
