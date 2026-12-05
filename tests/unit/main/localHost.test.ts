@@ -293,6 +293,28 @@ describe('LocalHost spawnTerminal', () => {
     expect(created[1]?.spec.cwd).toBe('/home-from-env');
   });
 
+  it('runs a saved command with the login shell, exactly as written, only in its own folder', async () => {
+    const command = `ssh -t host 'tmux new -As cc "cd ~/w && claude --name x"'`;
+    await host.spawnTerminal({ ...request, cwd: dir, run: { command } });
+    expect(created[0]?.spec).toMatchObject({
+      file: '/bin/zsh',
+      args: ['-l', '-i', '-c', command],
+      cwd: dir,
+    });
+    expect(created[0]?.spec.env).toMatchObject({ ZDOTDIR: '/integration/zsh' });
+    // Never somewhere else: a missing folder fails instead of falling back to HOME.
+    expect(
+      await hostError(host.spawnTerminal({ ...request, cwd: join(dir, 'gone'), run: { command } })),
+    ).toBe('not-found');
+    writeFileSync(join(dir, 'plain'), '');
+    expect(
+      await hostError(
+        host.spawnTerminal({ ...request, cwd: join(dir, 'plain'), run: { command } }),
+      ),
+    ).toBe('not-a-directory');
+    expect(created).toHaveLength(1);
+  });
+
   it('passes the restore banner', async () => {
     await host.spawnTerminal({ ...request, cwd: dir, restoreBanner: 'restored' });
     expect(created[0]?.restore).toEqual({ banner: 'restored' });

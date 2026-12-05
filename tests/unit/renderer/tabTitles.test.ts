@@ -60,3 +60,24 @@ describe('terminal titles', () => {
     );
   });
 });
+
+describe('saved command terminals (SPEC §4.2)', () => {
+  const saved: PaneItemOf<'terminal'> = {
+    ...item,
+    props: { ...item.props, savedCommand: { id: 'c1', name: 'trinity – Claude remote' } },
+  };
+
+  it('are named after the command, whatever runs or titles itself', () => {
+    const home = '/Users/me';
+    for (const extra of [{}, { foreground: 'ssh' }, { title: 'cc@trinity' }, { status: 'exited' }])
+      expect(terminalTitle(t, saved, info(extra as Partial<SessionInfo>), undefined, home)).toBe(
+        'trinity – Claude remote',
+      );
+  });
+
+  it('an agent keeps its name and state, with the command name for the folder', () => {
+    expect(
+      terminalTitle(t, saved, info({}), { agent: 'claude', state: 'idle' } as never, '/Users/me'),
+    ).toBe('Claude — trinity – Claude remote');
+  });
+});

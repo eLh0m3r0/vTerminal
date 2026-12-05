@@ -259,6 +259,31 @@ describe('terminalScript', () => {
     expect(result).toContain(work);
   });
 
+  it('runs a saved command with the login shell in its folder (~ is the remote home)', () => {
+    const dir = join(work, 'run here');
+    mkdirSync(dir, { recursive: true });
+    const exec = (script: string): string =>
+      execFileSync('/bin/sh', ['-c', `(${remoteShellCommand(script)}) 2>&1; echo "exit=$?"`], {
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', HOME: work, SHELL: '/bin/sh' },
+        input: 'echo should-not-run\n',
+      });
+    const command = `echo "[$(pwd)]" 'it'"'"'s' && echo $TERM_PROGRAM`;
+    const script = (folder: string): string =>
+      terminalScript({
+        cwd: '/workspace/root',
+        missingDirectoryMessage: 'folder missing',
+        tmuxSession: 'vterm-x',
+        run: { command, folder },
+      });
+    expect(script('~')).not.toContain('tmux');
+    expect(exec(script(dir))).toBe(`[${dir}] it's\nvTerminal\nexit=0\n`);
+    expect(exec(script('~/run here'))).toBe(`[${dir}] it's\nvTerminal\nexit=0\n`);
+    expect(exec(script('~'))).toBe(`[${work}] it's\nvTerminal\nexit=0\n`);
+    // A missing folder: the message, and the command does not run anywhere else.
+    expect(exec(script('/missing/folder'))).toBe('folder missing\r\nexit=1\n');
+  });
+
   it('wraps tmux only with a safe session name and says so when tmux is missing', () => {
     expect(() =>
       terminalScript({ cwd: '/', missingDirectoryMessage: '', tmuxSession: 'a b' }),

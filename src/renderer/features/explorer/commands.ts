@@ -3,23 +3,30 @@
  * workspace's tree) — and only on paths inside that tree. The actions themselves load with the
  * explorer (`actions.ts`); the row/background context menu is in `contextMenu.ts`.
  */
-import { dirname, isInside } from '@shared/explorer/paths';
+import { dirname, isInside, normalizePath } from '@shared/explorer/paths';
+import { fileRootOf } from '@shared/state/schema';
+import { userHome } from '../../app/appInfo';
 import { isExpandable, rowKey } from '@shared/explorer/tree';
 import type { ExplorerEntry } from '@shared/explorer/types';
 import { registerCommandHandlers } from '../../commands/registry';
 import { bridge, call } from '../../ipc';
 import { useSessions } from '../../store/sessions';
 import { useSettings } from '../../store/settings';
-import { activeTab, activeWorkspace, type Workspace } from '../../store/workspace';
+import { pushToast } from '../../store/ui';
+import { activeTab, activeWorkspace, isTerminalsOnly, type Workspace } from '../../store/workspace';
+import { openFolderAsWorkspace } from '../../workbench/actions';
+import { revealInExplorer } from '../../workbench/fileEvents';
+import { tildify } from '../../workbench/paths';
 import { showRightSidebar } from '../../workbench/sidebars';
 import { findPane } from '@shared/layout';
 import { registerExplorerFind } from '../../workbench/find';
 import { reportError } from '../../workbench/report';
-import { collapseAll, expand, refreshAll, reveal } from './model';
+import { collapseAll, expand, refreshAll } from './model';
 import { later } from './actions';
 import { userMessage } from '../../workbench/errors';
 import { currentRows } from './rows';
 import { select, setEditing, treeOf, viewOf, type WorkspaceTree } from './store';
+import { activeTerminalOf, syncTerminalFolder } from './terminalFolder';
 
 const copyPaths = later((ops) => ops.copyPaths);
 const copyToClipboard = later((ops) => ops.copyToClipboard);
@@ -120,6 +127,52 @@ export function activeTerminalCwd(): string | null {
   const item = pane?.items.find((candidate) => candidate.id === pane.activeItemId);
   if (item?.type !== 'terminal') return null;
   return useSessions.getState().infos[item.props.sessionId]?.cwd ?? item.props.cwd;
+}
+
+/**
+ * "Show Terminal Folder in Explorer": the explorer opens and shows the active terminal's folder.
+ * A terminal-only workspace's explorer is rooted there (./terminalFolder); a workspace with a
+ * folder reveals it — or, when the shell is outside the workspace, says so and offers to open
+ * that folder as a workspace of its own (never silently nothing).
+ */
+async function revealCwd(): Promise<void> {
+  const workspace = activeWorkspace();
+  if (!workspace) return;
+  showRightSidebar();
+  if (isTerminalsOnly(workspace)) {
+    const folder = await syncTerminalFolder(workspace.id, { force: true });
+    // The folder may be kept from an earlier cwd: reveal where the shell is now.
+    const cwd = activeTerminalOf(workspace)?.cwd;
+    if (folder?.kind === 'ok' && cwd !== undefined && isInside(cwd, folder.root))
+      revealInExplorer({ workspaceId: workspace.id, path: cwd });
+    return;
+  }
+  const cwd = activeTerminalCwd();
+  const root = fileRootOf(workspace);
+  if (cwd === null || root === null) {
+    pushToast({ level: 'info', key: 'explorer.revealCwd.noTerminal' });
+    return;
+  }
+  if (isInside(cwd, root)) revealInExplorer({ workspaceId: workspace.id, path: cwd });
+  else if (cwd !== root) {
+    const folder = normalizePath(cwd);
+    pushToast({
+      level: 'info',
+      key: 'explorer.revealCwd.outside',
+      params: { path: tildify(folder, userHome()), workspace: workspace.name },
+      // Only a folder of this Mac can become a workspace from here.
+      ...(workspace.kind === 'local'
+        ? {
+            action: {
+              key: 'explorer.revealCwd.openAsWorkspace' as const,
+              run: () => {
+                void openFolderAsWorkspace(folder);
+              },
+            },
+          }
+        : {}),
+    });
+  }
 }
 
 function setSetting(key: Parameters<typeof bridge.settings.set>[0], value: unknown): void {
@@ -233,10 +286,7 @@ export function registerExplorerCommands(): void {
       setSetting('explorer.showHidden', !useSettings.getState().values['explorer.showHidden']);
     },
     'explorer.revealCwd': () => {
-      const active = activeExplorer();
-      const cwd = activeTerminalCwd();
-      showRightSidebar();
-      if (active && cwd && isInside(cwd, active.tree.root)) void reveal(active.workspace.id, cwd);
+      void revealCwd();
     },
   });
 }

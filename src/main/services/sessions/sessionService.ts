@@ -424,6 +424,9 @@ export class SessionService implements TerminalLauncher {
     this.options.assertStartable(args);
     const host = this.options.hostFor(args.workspaceId);
     const restore = allowRestore ? this.restoreRequest(args.id) : {};
+    // A saved command runs only in a session it starts afresh: a session coming back from its
+    // snapshot (after a reboot) gets the plain shell, never the command again.
+    const run = restore.restoreBanner === undefined ? args.run : undefined;
     await host.spawnTerminal({
       sessionId: args.id,
       cwd: args.cwd,
@@ -431,6 +434,7 @@ export class SessionService implements TerminalLauncher {
       rows: args.rows,
       scrollback: this.options.scrollback(),
       ...restore,
+      ...(run !== undefined ? { run } : {}),
     });
     return { restoreRequested: restore.restoreBanner !== undefined };
   }

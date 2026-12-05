@@ -18,6 +18,7 @@ import {
   deletePaths,
   download,
   openDefault,
+  openingFiles,
   openPinned,
   openTerminalHere,
   paste,
@@ -114,13 +115,19 @@ export async function showContextMenu(
       for (const path of paths) openPinned(path, true);
       break;
     case 'openPreview':
-      if (single) openFile({ path: single, view: 'preview' });
+      if (single)
+        openingFiles([single], () => {
+          openFile({ path: single, view: 'preview' });
+        });
       break;
     case 'openDefault':
       for (const path of paths) openDefault(workspaceId, path);
       break;
     case 'openDiff':
-      if (single) openDiff(single);
+      if (single)
+        openingFiles([single], () => {
+          openDiff(single);
+        });
       break;
     case 'newFile':
     case 'newFolder':

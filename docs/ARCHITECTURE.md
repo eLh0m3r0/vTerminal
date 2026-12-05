@@ -144,8 +144,11 @@ The rules, all enforced in main:
   for SSH workspaces the _remote_ paths. The renderer normalises what people and programs type
   or print (OSC 7 cwd, the SSH folder field) with `normalizePath` before sending it.
 - **Roots**: only `local` and `ssh` workspaces have one (`fileRootOf`); a terminal-only
-  `sessions` workspace has none, so PathAccess answers `no-folder` for everything that needs a
-  root and only grants make files readable there. Over-broad roots (`state/broadRoots.ts`: `/`,
+  workspace has none, so PathAccess answers `no-folder` for everything that needs a root and
+  only grants make files readable there — unless it is on this Mac and has a **terminal folder**
+  (`access/terminalFolder.ts`, IPC `workspaces.browseTerminalFolder`): the folder its explorer
+  shows, accepted only when it is (by realpath) the kernel cwd of the named session's running
+  process, over-broad only on the user's choice, held in memory and treated like a root. Over-broad roots (`state/broadRoots.ts`: `/`,
   the data volume, `~`, folders above it, top-level folders; remotely `/`) are allowed after a
   one-time native confirmation when the workspace is added — never created implicitly. They are
   recognised by identity, not spelling: locally `services/workspaceRoots.ts` (realpath(3) for the
@@ -783,8 +786,10 @@ The seams this part relies on: every feature's settings keys live in
 `src/shared/settings/definitions/*` and each has a labelled control; there is **one** palette
 shell (`components/palette/Palette.tsx` + `PaletteRow.tsx`, `aria-modal`) and **one** fuzzy matcher
 (`components/palette/fuzzy.ts`) for quick open and the command palette; themes drive the editor
-through CSS variables only. Startup budget: the initial renderer chunk must stay under 480 KiB
-(`extras.spec.ts` measures it; about half of it is React DOM) — so the 14 extra built-in
+through CSS variables only. Startup budget: the initial renderer chunk must stay under 484 KiB
+(`extras.spec.ts` measures it; about half of it is React DOM; raised from 480 for saved commands,
+whose settings schema, dynamic commands and shortcut index must be there at boot — the rest of
+the feature is lazy) — so the 14 extra built-in
 themes (`@shared/themes/catalog`) and the Czech dictionary (`@shared/i18n/all`) register on import
 and the renderer loads them on demand (`store/lazyCatalogs.ts`; boot awaits `loadCatalogsFor`), and
 the command palette, quick open, explorer tree, the Settings sheet and the SSH dialog are separate chunks.
@@ -905,6 +910,14 @@ the renderer is idle.
   commands (context captured before the palette took focus; disabled ones listed last), recent
   commands (`paletteRecent` in state.json), workspaces/tabs, and theme/language modes. Quick open
   (`features/quickopen/`) uses the same shell and matcher (paths: the file name counts most).
+
+- **Dynamic commands** (`registerDynamicCommands` in `renderer/commands/registry.ts`): saved
+  commands (SPEC §4.2, `features/savedCommands/`) are commands `savedCommands.run.<id>` built
+  from settings — in the palette (`offeredCommands`, scope-filtered), the keybindings editor and
+  the keyboard index, not in the native menu. A launch registers the run for the new session id
+  (`sessionRuns.ts`); the controller's first attach sends it as `OpenSessionArgs.run`, main
+  passes it to `Host.spawnTerminal` (`shellLaunch({ command })` locally, `terminalScript({ run })`
+  over ssh) unless the session is restored from a snapshot.
 
 ### Agent awareness
 

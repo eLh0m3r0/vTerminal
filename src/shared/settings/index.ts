@@ -13,6 +13,7 @@ import { editorSettings } from './definitions/editor';
 import { explorerSettings } from './definitions/explorer';
 import { generalSettings } from './definitions/general';
 import { keybindingSettings } from './definitions/keybindings';
+import { savedCommandSettings } from './definitions/savedCommands';
 import { sessionSettings } from './definitions/sessions';
 import { sshSettings } from './definitions/ssh';
 import { terminalSettings } from './definitions/terminal';
@@ -25,6 +26,7 @@ export const settingDefinitions = {
   ...editorSettings,
   ...sessionSettings,
   ...keybindingSettings,
+  ...savedCommandSettings,
   ...sshSettings,
   ...explorerSettings,
   ...agentSettings,

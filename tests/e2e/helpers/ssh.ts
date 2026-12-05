@@ -56,7 +56,7 @@ export async function captureNextMenu(
       const walk = (items: Electron.MenuItem[]): void => {
         for (const item of items) {
           if (item.id) ids.push(item.id);
-          if (item.submenu) walk(item.submenu.items);
+          if (item.type === 'submenu' && item.submenu) walk(item.submenu.items);
         }
       };
       walk(this.items);

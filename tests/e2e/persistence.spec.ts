@@ -296,13 +296,13 @@ test('sessions that no layout shows are recovered into a workspace and ended onl
       await page.locator('.sidebar-workspace__name').click();
       await expect.poll(() => terminalText(page)).toContain('orphan-42');
       // It says what happened, has a marker of its own in the sidebar, and its explorer does not
-      // list the home folder it nominally lives in.
+      // list the disk its shell is in unless asked to (an over-broad folder).
       await expect(page.locator('.restore-marker[data-restore="recovered"]')).toContainText(
         'this session was in no workspace',
       );
       await expect(page.locator(".sidebar-workspace[data-kind='sessions']")).toHaveCount(1);
       await page.keyboard.press('Shift+Meta+E');
-      await expect(page.locator('[data-explorer-recovered]')).toBeVisible();
+      await expect(page.locator('[data-explorer-terminal="broad"]')).toBeVisible();
       await expect(page.locator('.explorer-tree')).toHaveCount(0);
       await page.keyboard.press('Alt+Meta+B');
       // Recovering again at the next start does not duplicate it.

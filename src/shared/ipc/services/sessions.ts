@@ -1,4 +1,5 @@
 import type { AttachResult, SessionInfo } from '../../protocol/messages';
+import { MAX_COMMAND_LENGTH } from '../../savedCommands/model';
 import * as v from '../../schema';
 import { defineService, event, invoke, send } from '../define';
 
@@ -6,12 +7,29 @@ const sessionId = v.id();
 const cols = v.number({ int: true, min: 2, max: 2000 });
 const rows = v.number({ int: true, min: 1, max: 1000 });
 
+/**
+ * A saved command to run in place of the plain shell (SPEC §4.2): only when the session is
+ * created or restarted by the user's launch — never when it already runs or is restored from a
+ * snapshot. `folder` is the remote start folder of an SSH terminal (`~`, `~/…` or absolute).
+ */
+const sessionRun = v.object({
+  command: v.refine(v.string({ min: 1, max: MAX_COMMAND_LENGTH }), (text) =>
+    text.includes('\0') ? 'must not contain NUL' : null,
+  ),
+  folder: v.optional(
+    v.refine(v.string({ min: 1, max: 4096 }), (text) =>
+      text.includes('\0') ? 'must not contain NUL' : null,
+    ),
+  ),
+});
+
 export const openSessionArgs = v.object({
   id: sessionId,
   workspaceId: v.id(),
   cwd: v.canonicalPath(),
   cols,
   rows,
+  run: v.optional(sessionRun),
 });
 export type OpenSessionArgs = v.Infer<typeof openSessionArgs>;
 

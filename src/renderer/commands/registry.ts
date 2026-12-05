@@ -23,6 +23,47 @@ export type CommandHandler = () => void | Promise<void>;
 
 const handlers = new Map<string, CommandHandler>();
 
+/**
+ * Commands that come and go with the settings (saved commands, SPEC §4.2): not in the static
+ * list, so neither in the native menu, but in the palette, the keybindings editor and the
+ * keyboard dispatcher like any other.
+ */
+export interface DynamicCommands {
+  /** Every one of them (the keybindings editor, the shortcut index). */
+  all(): readonly CommandDescriptor[];
+  /** Whether one is offered now (e.g. a saved command of another workspace is not). */
+  available(id: string): boolean;
+  run(id: string): void | Promise<void>;
+  /** Calls `listener` whenever the list may have changed; returns an unsubscribe. */
+  subscribe(listener: () => void): () => void;
+}
+
+let dynamic: DynamicCommands | null = null;
+
+export function registerDynamicCommands(commands: DynamicCommands): void {
+  dynamic = commands;
+  dynamic.subscribe(rebuildIndex);
+  rebuildIndex();
+}
+
+/** Static and dynamic commands (the keybindings editor lists them all). */
+export function allCommands(): readonly CommandDescriptor[] {
+  return dynamic ? [...commandDescriptors, ...dynamic.all()] : commandDescriptors;
+}
+
+/** Commands offered right now (palette): every static one, the dynamic ones in scope. */
+export function offeredCommands(): readonly CommandDescriptor[] {
+  const extra = dynamic;
+  return extra
+    ? [...commandDescriptors, ...extra.all().filter((command) => extra.available(command.id))]
+    : commandDescriptors;
+}
+
+/** A static or dynamic command by id. */
+export function lookupCommand(id: string): CommandDescriptor | undefined {
+  return getCommand(id) ?? dynamic?.all().find((command) => command.id === id);
+}
+
 /** Each feature registers the handlers of its commands (one call per feature). */
 export function registerCommandHandlers(map: Readonly<Record<string, CommandHandler>>): void {
   for (const [id, handler] of Object.entries(map)) {
@@ -73,6 +114,7 @@ export function currentContext(): Readonly<Record<ContextKey, boolean>> {
 }
 
 export function isEnabled(command: CommandDescriptor, context = currentContext()): boolean {
+  if (dynamic && !getCommand(command.id) && !dynamic.available(command.id)) return false;
   for (const condition of command.when ?? []) {
     const negated = condition.startsWith('!');
     const key = (negated ? condition.slice(1) : condition) as ContextKey;
@@ -83,13 +125,15 @@ export function isEnabled(command: CommandDescriptor, context = currentContext()
 
 /** Runs a command if its `when` holds. Returns whether it ran. */
 export function runCommand(id: string): boolean {
-  const command = getCommand(id);
+  const command = lookupCommand(id);
   if (!command || !isEnabled(command)) return false;
   if (command.scope === 'main') {
     runMainCommand(id);
     return true;
   }
-  const handler = handlers.get(id);
+  const own = dynamic;
+  const handler =
+    handlers.get(id) ?? (own && !getCommand(id) ? (): void | Promise<void> => own.run(id) : null);
   if (!handler) return false;
   void Promise.resolve(handler()).catch((error: unknown) => {
     bridge.app.log(
@@ -106,9 +150,10 @@ export function runCommand(id: string): boolean {
 let bindingIndex = new Map<string, CommandDescriptor[]>();
 
 function rebuildIndex(): void {
-  const effective = effectiveKeybindings(useSettings.getState().values.keybindings);
+  const commands = allCommands();
+  const effective = effectiveKeybindings(useSettings.getState().values.keybindings, commands);
   const next = new Map<string, CommandDescriptor[]>();
-  for (const command of commandDescriptors) {
+  for (const command of commands) {
     if (command.devOnly && import.meta.env.PROD) continue;
     for (const binding of effective.get(command.id) ?? []) {
       const id = keybindingId(binding);
@@ -120,7 +165,11 @@ function rebuildIndex(): void {
 
 /** Effective first binding of a command (for tooltips). */
 export function keybindingFor(commandId: string): Keybinding | undefined {
-  return effectiveKeybindings(useSettings.getState().values.keybindings).get(commandId)?.[0];
+  const command = lookupCommand(commandId);
+  if (!command) return undefined;
+  return effectiveKeybindings(useSettings.getState().values.keybindings, [command]).get(
+    commandId,
+  )?.[0];
 }
 
 /**

@@ -152,7 +152,7 @@ for (const scheme of ['dark', 'light'] as const) {
         await page.keyboard.press('Shift+Meta+T');
         await waitForPrompt(page);
         await page.keyboard.press('Shift+Meta+E');
-        await expect(page.locator('[data-explorer-loose]')).toBeVisible();
+        await expect(page.locator('[data-explorer-terminal]').first()).toBeVisible();
         await shot('1-terminals');
 
         // Item 2: the sidebar (5 workspaces), compact density, the rail, swapped sides.

@@ -15,6 +15,7 @@ import { Terminal, type IDisposable, type IMarker, type ITerminalOptions } from 
 import type { SearchAddon } from '@xterm/addon-search';
 import type { WebglAddon } from '@xterm/addon-webgl';
 import type { OpenSessionArgs, OpenSessionResult } from '@shared/ipc/services/sessions';
+import type { SessionRun } from '@shared/savedCommands/model';
 import {
   markSeenLive,
   seenIds,
@@ -74,6 +75,19 @@ export interface TerminalHooks {
   readonly paste: (text: string) => void;
   /** OSC 52 from this (focused, visible) terminal. */
   readonly clipboardWrite: (text: string) => Promise<'written' | 'denied' | 'ignored'>;
+  /**
+   * A saved command to run when this attach starts the session (SPEC §4.2): the one launched
+   * for a new terminal (asked once, on its first open) or, on Restart, the terminal's saved
+   * command again. `cwd` replaces the terminal's own folder for that start.
+   */
+  readonly run: (mode: 'open' | 'restart') => Promise<SessionLaunch | null>;
+  /** An attach succeeded: a launch asked for by `run('open')` is done (a failed one is retried). */
+  readonly attached: () => void;
+}
+
+export interface SessionLaunch {
+  readonly run: SessionRun;
+  readonly cwd?: string;
 }
 
 export interface TerminalBinding {
@@ -308,15 +322,17 @@ export class TerminalController {
 
   // --- session ---
 
-  private openArgs(): OpenSessionArgs {
+  private async openArgs(mode: 'open' | 'restart'): Promise<OpenSessionArgs> {
+    const launch = await this.hooks.run(mode);
     const size = this.proposeSize();
     return {
       id: this.binding.sessionId,
       workspaceId: this.binding.workspaceId,
       // OSC 7 comes from any program (also remote ones); IPC paths are canonical.
-      cwd: normalizePath(this.hooks.cwd()),
+      cwd: normalizePath(launch?.cwd ?? this.hooks.cwd()),
       cols: size.cols,
       rows: size.rows,
+      ...(launch ? { run: launch.run } : {}),
     };
   }
 
@@ -347,7 +363,8 @@ export class TerminalController {
     const generation = (this.attachGeneration += 1);
     const current = (): boolean => !this.disposed && generation === this.attachGeneration;
     try {
-      const args = this.openArgs();
+      const args = await this.openArgs(mode);
+      if (!current()) return;
       const result = await call(
         mode === 'restart' ? bridge.sessions.restart(args) : bridge.sessions.open(args),
       );
@@ -363,6 +380,7 @@ export class TerminalController {
       if (!(await replayInto(this.term, attach.snapshot, current))) return;
       setAttachedSessionInfo(attach.info);
       markSeenLive(this.binding.sessionId);
+      this.hooks.attached();
       const queued = this.queue;
       this.queue = [];
       this.update({
@@ -464,6 +482,11 @@ export class TerminalController {
       return;
     }
     bridge.sessions.write(this.binding.sessionId, data, encoding);
+  }
+
+  /** Text typed into the terminal as if from the keyboard (a saved command, SPEC §4.2). */
+  type(text: string): void {
+    this.input(text, 'utf8');
   }
 
   /** Input refused right now (over the limit while starting, or the process ended): said so. */

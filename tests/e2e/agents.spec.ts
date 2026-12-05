@@ -3,6 +3,8 @@
  * agents): indicators in pane header, tab, sidebar and status bar, attention list, "next waiting
  * agent", Dock badge and notifications (asserted through a test seam in main, no real banner).
  */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type ElectronApplication } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import { installFakeAgents } from './helpers/agents';
@@ -68,6 +70,23 @@ test('fake agents drive working → waiting → done everywhere, with attention 
     // Claude asks for permission: pane ring + badge with the reason, status line, notification.
     await expect(secondPane).toHaveAttribute('data-agent-state', 'waiting', { timeout: 15_000 });
     await expect(secondPane.locator('.agent-badge')).toContainText('Needs permission');
+    // No pane highlight by default; Settings › Agents can ask for a border or a top line.
+    await expect(secondPane).not.toHaveAttribute('data-agent-highlight');
+    const settingsFile = join(vt.home, 'settings.json');
+    const setHighlight = (value: string): void => {
+      const current = JSON.parse(readFileSync(settingsFile, 'utf8')) as Record<string, unknown>;
+      const next = { ...current, 'agents.paneHighlight': value };
+      writeFileSync(settingsFile, JSON.stringify(next, null, 2));
+    };
+    setHighlight('border');
+    await expect(secondPane).toHaveAttribute('data-agent-highlight', 'border');
+    await expect
+      .poll(() => secondPane.evaluate((el) => getComputedStyle(el, '::before').boxShadow))
+      .not.toBe('none');
+    setHighlight('line');
+    await expect(secondPane).toHaveAttribute('data-agent-highlight', 'line');
+    setHighlight('none');
+    await expect(secondPane).not.toHaveAttribute('data-agent-highlight');
     await expect(firstTab.locator('.tab__status--waiting')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.sidebar-workspace__row .workspace-agents')).toHaveAttribute(
       'data-agent-state',

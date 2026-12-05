@@ -29,6 +29,7 @@ import {
   treeOf,
   useExplorer,
 } from './store';
+import { pruneTerminalFolders } from './terminalFolder';
 
 const pruneUndo = later((operations) => operations.pruneUndo);
 
@@ -184,6 +185,7 @@ export function installExplorer(): void {
     const ids = new Set(state.workspaces.map((workspace) => workspace.id));
     pruneViews(ids);
     pruneUndo(ids);
+    pruneTerminalFolders(ids);
   });
   // Date details are only listed when sorting by date: re-read when that changes.
   useSettings.subscribe((state, previous) => {

@@ -77,6 +77,8 @@ export default {
   terminal: {
     missingRoot:
       'vTerminal: složka {path} na tomto serveru neexistuje, terminál začíná v domovské složce.',
+    runMissingFolder:
+      'vTerminal: složka {path} na tomto serveru neexistuje, uložený příkaz se nespustil.',
     tmuxMissing: 'vTerminal: na tomto serveru není nainstalovaný tmux, spouští se obyčejný shell.',
     lost: 'Spojení přerušeno',
     ended: 'Vzdálená relace skončila s kódem {code}',

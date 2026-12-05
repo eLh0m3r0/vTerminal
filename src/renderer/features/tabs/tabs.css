@@ -53,6 +53,7 @@
 
 .tab-bar__new,
 .tab-bar__list,
+.tab-bar__saved,
 .tab-bar__end {
   -webkit-app-region: no-drag;
 }
@@ -61,6 +62,12 @@
 .tab-bar__new,
 .tab-bar__list {
   margin: 0 0 calc((var(--tab-height) - var(--control-md)) / 2) var(--space-1);
+}
+
+/* The saved commands menu (SPEC §4.2): a narrow chevron that reads as part of the + button. */
+.tab-bar__saved {
+  width: calc(var(--control-sm) * 0.7);
+  margin: 0 0 calc((var(--tab-height) - var(--control-sm)) / 2) 0;
 }
 
 .tab-bar__end {

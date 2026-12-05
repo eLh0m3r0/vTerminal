@@ -1,7 +1,7 @@
 {
   "name": "vterminal",
   "productName": "vTerminal",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Single-user macOS terminal workspace",
   "private": true,
   "license": "MIT",

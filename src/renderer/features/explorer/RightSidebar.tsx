@@ -21,6 +21,7 @@ const ExplorerView = retryableLazy(
   'explorer',
 );
 import { ExplorerIcon, type ExplorerIconName } from './icons';
+import { useTerminalFolders } from './terminalFolder';
 import './explorer.css';
 import { userMessage } from '../../workbench/errors';
 
@@ -108,11 +109,16 @@ export function RightSidebar(): React.JSX.Element {
   const width = useWorkspaces((state) => state.rightSidebar.width);
   const workspace = useWorkspaces((state) => activeWorkspace(state));
   const connection = useConnection(workspace?.kind === 'ssh' ? workspace.sshHost : undefined);
+  // A terminal-only workspace has a tree once its terminal's folder is shown.
+  const terminalTree = useTerminalFolders(
+    (state) => workspace !== null && state.folders[workspace.id]?.kind === 'ok',
+  );
   // Tree tools need a tree: an SSH workspace shows its Connect gate until the master is up.
   const hasTree =
     workspace !== null &&
-    isFileWorkspace(workspace) &&
-    (workspace.kind !== 'ssh' || connection?.state === 'connected');
+    ((isFileWorkspace(workspace) &&
+      (workspace.kind !== 'ssh' || connection?.state === 'connected')) ||
+      (!isFileWorkspace(workspace) && terminalTree));
   return (
     <aside
       className="sidebar right-sidebar"

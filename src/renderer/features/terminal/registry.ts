@@ -20,6 +20,7 @@ import { moduleLoader } from './engine';
 import { ExistenceCache } from './pathLinks';
 import { pasteIntoTerminal, requestClipboardWrite } from './paste';
 import { userMessage } from '../../workbench/errors';
+import { sessionAttached, sessionLaunch } from '../savedCommands/sessionRuns';
 
 export const terminalEngine = moduleLoader(
   () => import('./controller'),
@@ -101,6 +102,9 @@ export function getController(
         );
       },
       closeOnCleanExit: () => {
+        // A saved command's terminal stays: its output is what the user ran it for (§4.2).
+        const current = locateItem(item.id)?.item;
+        if (current?.type === 'terminal' && current.props.savedCommand) return;
         if (useSettings.getState().values['terminal.closeOnCleanExit']) hooks.closeItem(item.id);
       },
       home: hooks.home,
@@ -113,6 +117,10 @@ export function getController(
         void pasteIntoTerminal(controller, text);
       },
       clipboardWrite: (text) => requestClipboardWrite(text),
+      run: (mode) => sessionLaunch(item, mode),
+      attached: () => {
+        sessionAttached(sessionId);
+      },
     },
   );
   controllers.set(sessionId, controller);

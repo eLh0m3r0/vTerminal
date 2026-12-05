@@ -3,11 +3,34 @@
 User-facing changes of each release. Versions follow [semantic versioning](https://semver.org);
 the GitHub Release of each version carries the same entry.
 
-## Unreleased
+## [0.2.0] — 2026-12-05
 
+- **Saved commands**: keep a command you run often under a name and start it with one action —
+  from the command palette ("Run: …"), the menu next to the tab bar's +, or its own keyboard
+  shortcut. It runs exactly as written in your login shell (aliases and PATH included) in a new
+  tab named after it, a split, or typed into the terminal in front, starting in your home folder,
+  the workspace's folder or a folder you choose; a command can be limited to one workspace. When
+  it ends its output stays, and Restart runs it again. In an SSH workspace it runs on that host,
+  like a new terminal there. Settings › Saved Commands adds, edits, reorders and deletes them;
+  "Save Command…" in the palette starts with the terminal's selection.
 - **Action bar**: Find in Workspace and the light/dark switch no longer go under "…" in a narrow
   workspaces sidebar; all five buttons are always shown. At a larger interface size the sidebar
   cannot be made narrower than they need.
+- **Agents**: a pane whose agent waits for you no longer gets a border by default. Settings ›
+  Agents › "Mark the pane of a waiting agent" chooses Off (default), Top line or Border; the state
+  dots, the attention list, the Dock badge and notifications are unchanged.
+- **Explorer for loose terminals**: a terminal that is not in a workspace (File › New Terminal,
+  recovered sessions) now gets an explorer of the folder its shell is in, with the usual file
+  actions; it follows the shell when it leaves that folder, and still offers "Open This Folder as
+  a Workspace". The home folder, the disk and other system-wide folders are shown only after
+  "Show Its Files". Files opened from it open in a workspace with a folder. Remote (SSH) sessions
+  report no folder: their explorer says so.
+- **Fix**: "Reveal Terminal Folder in Explorer" did nothing for a loose terminal, before the
+  explorer had been shown, or when the shell was outside the workspace. It now opens the explorer
+  at the terminal's folder, or says the folder is outside the workspace and offers to open it as
+  one.
+- **Fix**: the workspace context menu's Color submenu did not open, so a workspace's colour could
+  only be changed in Settings. It opens again and the chosen colour is applied and kept.
 
 ## [0.1.2] — 2026-12-01
 

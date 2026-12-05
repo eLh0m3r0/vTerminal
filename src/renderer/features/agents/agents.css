@@ -106,14 +106,24 @@
   border-radius: var(--radius-pill);
 }
 
-/* A waiting agent's pane gets a warm ring (above the focus hairline). */
-.pane[data-agent-state='waiting']::before {
+/*
+ * A waiting agent's pane, when Settings › Agents › "Mark the pane of a waiting agent" asks for it
+ * (off by default): a warm ring or a warm line along the top edge, above the focus hairline.
+ */
+.pane[data-agent-highlight]::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 70%, transparent);
   z-index: 4;
+}
+.pane[data-agent-highlight='border']::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 70%, transparent);
+}
+.pane[data-agent-highlight='line']::before {
+  bottom: auto;
+  height: 2px;
+  background: color-mix(in srgb, var(--color-warning) 80%, transparent);
 }
 
 /* ---- Workspace row aggregate ---- */

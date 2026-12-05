@@ -103,6 +103,29 @@
   padding: 0 var(--space-3) 0 var(--space-5);
   flex: none;
 }
+/* A terminal-only workspace's explorer: whose folder this is, and the offer to adopt it. */
+.explorer-terminal-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: 0 var(--space-3) var(--space-2) var(--space-5);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-text-faint);
+  flex: none;
+}
+.explorer-terminal-note__text {
+  min-width: 0;
+}
+.explorer-terminal-note__action {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-sm);
+  white-space: normal;
+  text-align: left;
+}
 .explorer-note {
   margin: 0;
   padding: var(--space-2) var(--space-5) var(--space-3);

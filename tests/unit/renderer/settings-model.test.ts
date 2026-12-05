@@ -73,6 +73,7 @@ describe('settings descriptor ↔ schema parity', () => {
       'general',
       'appearance',
       'terminal',
+      'savedCommands',
       'editor',
       'explorer',
       'ssh',

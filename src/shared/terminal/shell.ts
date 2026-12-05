@@ -10,6 +10,13 @@
  *         file as bash would and installs the hooks after it. Nothing of ours stays exported.
  * - fish: `-l --init-command 'source …'`, which runs after the user's config.
  * - anything else: plain `-l`, no integration (cwd falls back to a process lookup).
+ *
+ * With `command` (a saved command, SPEC §4.2) the same shell runs that text instead of an
+ * interactive session — `-l -i -c <command>` for zsh and bash, so the login files and the rc
+ * file are read as in a terminal (aliases, functions, PATH), `-l -c` for fish (it reads its
+ * config either way), `-c` for any other shell (`-l` is not universal next to `-c`). The text
+ * is one argument: it reaches the shell exactly as written. The shell, and the session, end
+ * with the command.
  */
 export type ShellKind = 'zsh' | 'bash' | 'fish' | 'other';
 
@@ -36,9 +43,33 @@ export interface ShellLaunchOptions {
   readonly integrationDir: string | null;
   /** The environment the shell will start from (to pick up an existing ZDOTDIR). */
   readonly env: Readonly<Record<string, string>>;
+  /** Shell text to run instead of an interactive session. */
+  readonly command?: string;
 }
 
-export function shellLaunch({ shell, integrationDir, env }: ShellLaunchOptions): ShellLaunch {
+/** The arguments that run `command` in a shell of `kind`, after its launch arguments. */
+function withCommand(
+  launch: ShellLaunch,
+  kind: ShellKind,
+  command: string | undefined,
+): ShellLaunch {
+  if (command === undefined) return launch;
+  switch (kind) {
+    case 'zsh':
+    case 'bash':
+      return { ...launch, args: [...launch.args, '-i', '-c', command] };
+    case 'fish':
+      return { ...launch, args: [...launch.args, '-c', command] };
+    case 'other':
+      return { ...launch, args: ['-c', command] };
+  }
+}
+
+export function shellLaunch(options: ShellLaunchOptions): ShellLaunch {
+  return withCommand(interactiveLaunch(options), shellKind(options.shell), options.command);
+}
+
+function interactiveLaunch({ shell, integrationDir, env }: ShellLaunchOptions): ShellLaunch {
   const kind = shellKind(shell);
   if (integrationDir === null || kind === 'other') return { file: shell, args: ['-l'], env: {} };
   switch (kind) {

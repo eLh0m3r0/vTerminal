@@ -11,7 +11,8 @@ import { useSessions } from '../../store/sessions';
 import { useSettings } from '../../store/settings';
 import { activeWorkspace, flushState, useWorkspaces } from '../../store/workspace';
 import { closeWorkspace, openFolderAsWorkspace } from '../../workbench/actions';
-import { adoptLooseTerminal, looseTerminalCwd } from '../../workbench/looseTerminals';
+import { adoptLooseTerminal } from '../../workbench/looseTerminals';
+import { runCommand } from '../../commands/registry';
 import { tildify } from '../../workbench/paths';
 import { logWarning } from '../../workbench/report';
 import { startCreate } from './commands';
@@ -30,6 +31,12 @@ import {
   type WorkspaceTree,
 } from './store';
 import { Tree } from './Tree';
+import {
+  activeTerminalKey,
+  syncTerminalFolder,
+  useTerminalFolders,
+  type TerminalFolder,
+} from './terminalFolder';
 
 function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -185,9 +192,12 @@ function relocate(workspace: FileWorkspace, root: string): void {
 function RootBanner({
   workspace,
   tree,
+  terminal,
 }: {
   readonly workspace: FileWorkspace;
   readonly tree: WorkspaceTree;
+  /** A terminal folder: the folder is the shell's, so nothing to relocate or close. */
+  readonly terminal: boolean;
 }): React.JSX.Element | null {
   const t = useT();
   const home = useAppInfo().userHome;
@@ -204,7 +214,7 @@ function RootBanner({
       <ExplorerIcon name="warning" size={16} className="explorer-banner__icon" />
       <p className="explorer-banner__text">{message}</p>
       <div className="explorer-banner__actions">
-        {status.kind === 'moved' && (
+        {status.kind === 'moved' && !terminal && (
           <Button
             variant="primary"
             onClick={() => {
@@ -214,7 +224,7 @@ function RootBanner({
             {t('explorer.root.follow')}
           </Button>
         )}
-        {status.kind === 'missing' && (
+        {status.kind === 'missing' && !terminal && (
           <Button
             variant="primary"
             onClick={() => {
@@ -240,13 +250,15 @@ function RootBanner({
             {t('explorer.root.retry')}
           </Button>
         )}
-        <Button
-          onClick={() => {
-            void closeWorkspace(workspace.id);
-          }}
-        >
-          {t('explorer.root.close')}
-        </Button>
+        {!terminal && (
+          <Button
+            onClick={() => {
+              void closeWorkspace(workspace.id);
+            }}
+          >
+            {t('explorer.root.close')}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -307,8 +319,14 @@ function ExplorerFooter({
 
 function WorkspaceExplorer({
   workspace,
+  terminal = false,
+  note,
 }: {
   readonly workspace: FileWorkspace;
+  /** The folder of a terminal-only workspace's terminal (TerminalExplorer). */
+  readonly terminal?: boolean;
+  /** Shown below the folder's name. */
+  readonly note?: React.ReactNode;
 }): React.JSX.Element {
   const t = useT();
   const tree = useExplorer((state) => state.trees[workspace.id]);
@@ -390,7 +408,8 @@ function WorkspaceExplorer({
           {t('ssh.remote.gitMissing', { host: workspace.sshHost ?? workspace.name })}
         </p>
       )}
-      {tree && <RootBanner workspace={workspace} tree={tree} />}
+      {note}
+      {tree && <RootBanner workspace={workspace} tree={tree} terminal={terminal} />}
       {tree && healthy && (
         <div className="explorer-body">
           <Tree workspace={workspace} tree={tree} />
@@ -455,54 +474,117 @@ export function ExplorerView(): React.JSX.Element {
       </div>
     );
   }
-  if (workspace.kind === 'terminals') return <LooseTerminalNote workspace={workspace} />;
-  if (!isFileWorkspace(workspace)) {
-    // "Recovered sessions" (sessions found running in no layout) is terminals only: it has no
-    // folder, so no tree, watcher or git status.
-    return (
-      <div className="explorer-empty explorer-empty--page" data-explorer-recovered="">
-        <ExplorerIcon name="folder" size={22} />
-        <p>{t('explorer.empty.recovered')}</p>
-        <Button
-          onClick={() => {
-            void openFolderAsWorkspace();
-          }}
-        >
-          {t('explorer.empty.openFolder')}
-        </Button>
-      </div>
-    );
-  }
+  if (!isFileWorkspace(workspace))
+    return <TerminalExplorer key={workspace.id} workspace={workspace} />;
   return <WorkspaceExplorer key={workspace.id} workspace={workspace} />;
 }
 
 /**
- * A loose terminal has no folder of its own, and the explorer never widens file access on its
- * own: it names the folder the shell is in and offers to open it as a workspace (which moves the
- * terminal there).
+ * A terminal-only workspace (loose terminals, recovered sessions) has no folder of its own: its
+ * explorer shows the folder of the active terminal once main has confirmed the shell is there
+ * (./terminalFolder), and otherwise says why it shows none.
  */
-function LooseTerminalNote({ workspace }: { readonly workspace: Workspace }): React.JSX.Element {
+function TerminalExplorer({ workspace }: { readonly workspace: Workspace }): React.JSX.Element {
   const t = useT();
-  const tabId = workspace.activeTabId;
-  const cwd = useSessions(() => (tabId === null ? null : looseTerminalCwd(tabId)));
+  const key = useSessions(() => activeTerminalKey(workspace));
+  const folder = useTerminalFolders((state) => state.folders[workspace.id]);
+  useEffect(() => {
+    void syncTerminalFolder(workspace.id);
+  }, [workspace.id, workspace.sshHost, key]);
+  const root = folder?.kind === 'ok' ? folder.root : null;
+  // Shown like a local workspace rooted there; every action still names the real workspace.
+  const view: FileWorkspace | null =
+    root === null ? null : { ...workspace, kind: 'local', root, name: basename(root) };
+  if (view === null) return <TerminalFolderNote workspace={workspace} folder={folder} />;
   return (
-    <div className="explorer-empty explorer-empty--page" data-explorer-loose="">
+    <WorkspaceExplorer
+      workspace={view}
+      terminal
+      note={
+        <div className="explorer-terminal-note" data-explorer-terminal="ok">
+          <span className="explorer-terminal-note__text">{t('explorer.terminal.following')}</span>
+          {workspace.kind === 'terminals' && workspace.activeTabId !== null && (
+            <Button
+              variant="ghost"
+              className="explorer-terminal-note__action"
+              onClick={() => {
+                if (workspace.activeTabId !== null) void adoptLooseTerminal(workspace.activeTabId);
+              }}
+            >
+              {t('explorer.empty.looseAction')}
+            </Button>
+          )}
+        </div>
+      }
+    />
+  );
+}
+
+/** Why a terminal-only workspace's explorer shows no files, and what can be done about it. */
+function TerminalFolderNote({
+  workspace,
+  folder,
+}: {
+  readonly workspace: Workspace;
+  readonly folder: TerminalFolder | undefined;
+}): React.JSX.Element {
+  const t = useT();
+  const kind = folder?.kind ?? 'pending';
+  const path = folder && 'target' in folder ? tildify(folder.target.cwd, userHome()) : null;
+  let message: string;
+  let action: { label: string; run: () => void } | null = null;
+  const retry = {
+    label: t('explorer.root.retry'),
+    run: () => {
+      void syncTerminalFolder(workspace.id, { force: true });
+    },
+  };
+  switch (folder?.kind) {
+    case undefined:
+    case 'pending':
+    case 'ok':
+      message = t('explorer.loading');
+      break;
+    case 'none':
+      message = t('explorer.terminal.unknown');
+      break;
+    case 'remote':
+      message = t('explorer.terminal.remote', { host: workspace.sshHost ?? workspace.name });
+      action = {
+        label: t('explorer.terminal.remoteAction'),
+        run: () => {
+          runCommand('workspace.addSsh');
+        },
+      };
+      break;
+    case 'broad':
+      message = t(`explorer.terminal.broad.${folder.reason}`);
+      action = {
+        label: t('explorer.terminal.broadAction'),
+        run: () => {
+          void syncTerminalFolder(workspace.id, { force: true, allowBroad: true });
+        },
+      };
+      break;
+    case 'unavailable':
+      message =
+        folder.reason === 'error'
+          ? t('explorer.terminal.error', { message: folder.message ?? '' })
+          : t(`explorer.terminal.${folder.reason}`);
+      action = folder.reason === 'ended' ? null : retry;
+      break;
+  }
+  return (
+    <div className="explorer-empty explorer-empty--page" data-explorer-terminal={kind}>
       <ExplorerIcon name="folder" size={22} />
-      <p>{t('explorer.empty.loose')}</p>
-      {cwd !== null && (
-        <p className="explorer-empty__path" title={cwd}>
-          {tildify(cwd, userHome())}
+      <p>{message}</p>
+      {folder?.kind === 'broad' && <p>{t('explorer.terminal.broadDetail')}</p>}
+      {path !== null && folder?.kind !== 'pending' && (
+        <p className="explorer-empty__path" title={path}>
+          {path}
         </p>
       )}
-      {tabId !== null && cwd !== null && (
-        <Button
-          onClick={() => {
-            void adoptLooseTerminal(tabId);
-          }}
-        >
-          {t('explorer.empty.looseAction')}
-        </Button>
-      )}
+      {action && <Button onClick={action.run}>{action.label}</Button>}
     </div>
   );
 }

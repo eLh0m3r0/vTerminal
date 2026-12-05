@@ -62,14 +62,14 @@ auto-update, multi-user, collaboration.
 
 - **Workspace** — `{id, name, color, icon?, kind: 'local' | 'ssh' | 'sessions' | 'terminals', root?, sshHost?, tabs[], activeTabId}`.
   A `local` or `ssh` workspace is bound to a root folder (local path, or remote path on an SSH
-  host). `sessions` and `terminals` workspaces are root-less (no explorer, git, search or
-  quick-open list; they grant no file access), hold terminals only and disappear with their last
-  tab. A `sessions` workspace ("Recovered sessions", §5) is created by the app only — one for
+  host). `sessions` and `terminals` workspaces are root-less (no root, search or quick-open
+  list; their explorer shows the active terminal's folder, §3.4 "Terminal-only workspaces"),
+  hold terminals only and disappear with their last tab. A `sessions` workspace ("Recovered sessions", §5) is created by the app only — one for
   this Mac and one per SSH host. The one `terminals` workspace is the built-in group of loose
   terminals (File › New Terminal, ⇧⌘T): shown as "Terminals" below the project workspaces, always
   last in the list; new terminals start in the home folder, the active workspace's folder or a
-  custom folder (setting). Its explorer shows no files; it offers "Open This Folder as a
-  Workspace", which creates (or focuses) the workspace of the shell's folder and moves the tab
+  custom folder (setting). Its explorer shows the shell's folder and offers "Open This Folder as
+  a Workspace", which creates (or focuses) the workspace of the shell's folder and moves the tab
   there. With any workspace listed one of them is always active.
 - Opening `/`, the data volume, the home folder, a folder that contains it or any top-level
   folder as a workspace (remotely: `/`) is allowed only after a one-time confirmation that says
@@ -158,6 +158,25 @@ focus-neighbour) with exhaustive unit tests, including property-style tests for 
 - Git decorations (local and, best effort, remote): modified / added / untracked / deleted /
   conflicted / ignored colours and letter badges, propagated to parent folders.
 - For SSH workspaces the same tree works over SFTP (§7). Unsupported actions are hidden, not disabled-and-confusing.
+- **Terminal-only workspaces** (loose terminals, recovered sessions of this Mac; owner feedback
+  2026-12-05): the explorer is rooted at the folder of the active terminal (the active pane's,
+  else the tab's first) while it is shown, with the usual tree, file actions and git badge. It
+  stays put while the shell is at or below that folder (Follow Terminal Folder reveals the cwd)
+  and re-roots only when the shell leaves it (another tab, `cd ..`), so it never jumps on every
+  `cd`. Security: that folder becomes the workspace's file-access folder in main only after main
+  confirmed, by identity (realpath), that it is the kernel-reported cwd of the session's running
+  process (vtnative `processCwd`) — an OSC 7 report is terminal content and never enough; it is
+  kept in memory only and dropped whenever a request is refused. Over-broad folders (as for
+  workspace roots: the disk, home, above home, top-level) show a note and are browsed only after
+  the user's "Show Its Files" (remembered for the run). Files opened from it open in the
+  workspace with a folder used last (as terminal path links do), each granted by main first.
+  Empty states say why there is no tree: folder not known yet, terminal ended, folder gone, not
+  confirmed (Try Again). SSH sessions report no folder (no remote shell integration), so their
+  explorer says so and offers Connect to SSH Host….
+- "Reveal Terminal Folder in Explorer" opens the explorer and reveals the active terminal's folder;
+  in a terminal-only workspace it roots the explorer there (above); in a workspace with a folder,
+  a cwd outside the root gets an info toast naming it, with "Open as Workspace" for local
+  workspaces — never silently nothing.
 
 ### 3.5 Items
 
@@ -231,7 +250,9 @@ Escape closes it. See §8.
 - States: **working** (recent output activity), **waiting for input** (agent in foreground and quiet
   for a threshold, or bell / OSC 9 / OSC 777 / OSC 99 notification), **done** (agent exited),
   **idle**. State is shown on the pane header, the tab, the left sidebar and the Dock badge (count of
-  sessions waiting).
+  sessions waiting). A waiting agent's pane can also be marked (Settings › Agents › "Mark the pane
+  of a waiting agent": Off / Top line / Border; `agents.paneHighlight` = `none` / `line` /
+  `border`, default `none`).
 - macOS notification when a non-focused session starts waiting or a long command finishes
   (thresholds and on/off in settings). Clicking the notification focuses that pane.
 - The attention button shows only while an agent waits or works.
@@ -249,6 +270,58 @@ Escape closes it. See §8.
   from an opt-in status line bridge (see ARCHITECTURE › Usage), without which tokens are shown.
 - Heuristics live in one pure, unit-tested module driven by recorded/simulated output; E2E uses
   fake agent scripts. Never launch real agents with prompts in tests.
+
+### 4.2 Saved commands
+
+The user keeps shell commands they would otherwise paste again and again (e.g.
+`ssh -t host 'tmux new -As cc "cd ~/w && claude"'`) and starts each with one action.
+
+- **Model** — `savedCommands` in settings.json, a list of `{ id, name, command, target?, folder?,
+path?, scope? }` (schema `@shared/savedCommands/model`, validated as one key: an invalid list
+  falls back to none with the usual "invalid value" notice and stays in the file; Settings then
+  only offers to open settings.json). `command` is shell text up to 4000 characters, never
+  parsed, quoted or rewritten. `target`: `tab` (default) / `split` (right of the active pane) /
+  `active` (typed into the terminal in front, line breaks as Return, then Return; a new tab when
+  there is no running terminal in front). `folder`: `home` (default) / `workspace` (the active
+  workspace's folder; home for terminal-only workspaces) / `path` (`path`, absolute or `~/…`; a
+  missing local folder → a notice and nothing runs). `scope`: absent = every workspace, else
+  `{ root, host? }` — offered only while the workspace of that folder (and SSH host) is active;
+  matching by folder survives closing and re-adding the workspace. A file without the key has no
+  saved commands; no migration.
+- **Launch points** — the command palette ("Run: ‹name›", only in scope; plus "Save Command…",
+  which opens the editor with the active terminal's selection as the command, and "Manage Saved
+  Commands…", both also in the Terminal menu); the new-tab button's menu (a chevron next to `+`
+  when any is offered, or a secondary click on `+`: the commands in scope, Save, Manage); and a
+  shortcut. Each saved command is a command `savedCommands.run.<id>` built from settings in the
+  renderer: its shortcut is stored in `keybindings` like any other, appears in Settings › Keyboard
+  Shortcuts (category Saved Commands) with conflict detection, and in the palette. Not in the
+  native menu bar.
+- **Execution (new tab / split)** — the user's login shell runs the command instead of an
+  interactive session: `$SHELL -l -i -c '<command>'` for zsh and bash (login and rc files are read,
+  so aliases, functions and PATH work as when typed; shell integration is injected as usual),
+  `-l -c` for fish, `-c` for other shells. The text is one argv element, so it reaches the shell
+  exactly as written. The session ends with the command: the output stays with the usual exit bar
+  (status, Restart, Close); `terminal.closeOnCleanExit` does not close these terminals. Restart
+  runs the terminal's saved command again (by id, in its configured folder) while it exists;
+  after it was deleted Restart gives a plain shell and the terminal loses the name.
+- **Title** — the terminal (tab and pane header) is named after the command, whatever program
+  runs or title it sets; an agent in it shows "Agent — ‹name› · state". Equal titles are numbered
+  as usual. The user can rename the tab.
+- **SSH workspaces** — a new tab or split belongs to the active workspace, so in an SSH workspace
+  the command runs on its host, exactly like ⌘T there (a command such as `ssh other-host …` meant
+  for this Mac belongs in a local workspace or a loose terminal). The remote login shell runs it
+  the same way (`-l -i -c` for zsh/bash/ksh, else as above), never inside the workspace's tmux;
+  `home` is the remote home, `workspace` the remote root, `path` a remote path (`~/…` resolved
+  there); a missing remote folder prints a notice in the terminal and the command does not run.
+  With no workspace (or "Recovered sessions" active) the terminal is a loose terminal.
+- **Security** — a saved command runs only on an explicit launch by the user (palette, menu,
+  shortcut, Run in Settings, Restart of its terminal). The command travels from the renderer to
+  main only with the request that creates (or restarts) that session; main drops it when the
+  session comes back from a snapshot after a reboot, re-attaching never runs it, and nothing runs
+  when settings.json changes. No confirmation (it is the user's own configuration).
+- **Settings › Saved Commands** — the list (name, command, a summary, shortcut; Run, Edit, move
+  up/down) and an editor (name, command, Runs in, Starts in, Available in, Shortcut recorder;
+  Delete) that refuses an empty name or command and an unusable folder.
 
 ## 5. Session daemon (`vtermd`)
 

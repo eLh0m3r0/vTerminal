@@ -1,13 +1,22 @@
 /**
  * Loose terminals (owner feedback 1): File › New Terminal opens a shell at once without a
- * workspace, in its own "Terminals" group below the workspaces; the explorer offers to open the
- * shell's folder as a workspace, which moves the tab there. (QA Q5 is in persistence.spec.ts.)
+ * workspace, in its own "Terminals" group below the workspaces; the explorer shows the shell's
+ * folder and offers to open it as a workspace, which moves the tab there. (QA Q5 is in
+ * persistence.spec.ts.)
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import { join } from 'node:path';
 import { expect, test } from './helpers/test';
-import { createHome, launchApp, runInTerminal, terminalText, waitForPrompt } from './helpers/app';
+import {
+  createHome,
+  launchApp,
+  launchWithWorkspace,
+  menuCommand,
+  runInTerminal,
+  terminalText,
+  waitForPrompt,
+} from './helpers/app';
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -41,31 +50,28 @@ test('New Terminal opens a loose terminal; Open This Folder as a Workspace adopt
     await expect(group.locator('.sidebar-tab')).toHaveCount(2);
     await waitForPrompt(page);
 
-    // The explorer has no folder for it, only the offer; adopting moves the tab.
+    // The explorer shows the shell's folder (owner feedback 2026-12-05) and offers to adopt it.
     const folder = join(home, 'adopted');
     mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'inside.txt'), 'x');
     await runInTerminal(page, `cd ${folder}`);
     await page.keyboard.press('Shift+Meta+E');
-    const note = page.locator('[data-explorer-loose]');
-    await expect(note).toBeVisible();
-    await expect(note).toContainText('adopted', { timeout: 10_000 });
-    // The note fits the sidebar: the button and the path stay inside its box.
+    const note = page.locator('[data-explorer-terminal="ok"]');
+    await expect(note).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.explorer-root__name')).toHaveText('adopted');
+    await expect(page.locator('.explorer-tree')).toContainText('inside.txt');
+    // The offer fits the sidebar.
     const boxOf = async (target: Locator): Promise<Box> => {
       const found = await target.boundingBox();
       if (!found) throw new Error('element has no box');
       return found;
     };
-    const sidebarBox = await boxOf(note.locator('xpath=..'));
-    const noteBox = await boxOf(note);
-    for (const el of [note, note.getByRole('button'), note.locator('.explorer-empty__path')]) {
-      const b = await boxOf(el);
-      expect(b.x).toBeGreaterThanOrEqual(noteBox.x - 0.5);
-      expect(b.x + b.width).toBeLessThanOrEqual(noteBox.x + noteBox.width + 0.5);
-    }
-    expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width + 0.5);
-    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    const sidebarBox = await boxOf(page.locator('[data-explorer]'));
     const buttonBox = await boxOf(note.getByRole('button'));
-    expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(viewportWidth - 4);
+    expect(buttonBox.x).toBeGreaterThanOrEqual(sidebarBox.x - 0.5);
+    expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(
+      sidebarBox.x + sidebarBox.width + 0.5,
+    );
     await note.getByRole('button').click();
     await expect(page.locator('.sidebar__tree .sidebar-workspace')).toHaveCount(1);
     await expect(page.locator('.sidebar-workspace--active .sidebar-workspace__name')).toHaveText(
@@ -74,8 +80,76 @@ test('New Terminal opens a loose terminal; Open This Folder as a Workspace adopt
     await expect(group.locator('.sidebar-tab')).toHaveCount(1);
     // The same shell, now in the workspace (its history is still there).
     await expect.poll(() => terminalText(page)).toContain(`cd ${folder}`);
-    await expect(page.locator('.explorer-tree, [data-explorer-loose]').first()).toBeVisible();
-    await expect(page.locator('[data-explorer-loose]')).toHaveCount(0);
+    await expect(page.locator('.explorer-tree')).toBeVisible();
+    await expect(page.locator('[data-explorer-terminal]')).toHaveCount(0);
+  } finally {
+    await vt.dispose();
+  }
+});
+
+test('Reveal Terminal Folder in Explorer roots a loose terminal’s explorer at its folder and follows it', async () => {
+  const home = createHome();
+  const start = join(home, 'start');
+  const project = join(start, 'project');
+  const other = join(home, 'other');
+  for (const folder of [join(project, 'src'), other]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(other, 'other.txt'), 'o');
+  const vt = await launchApp({
+    home,
+    settings: { 'terminal.newTerminalFolder': 'custom', 'terminal.newTerminalCustomFolder': start },
+  });
+  try {
+    const { app, page } = vt;
+    await page.locator('.sidebar-terminals__new').click();
+    await waitForPrompt(page);
+    await runInTerminal(page, `cd ${project}`);
+    await expect.poll(() => terminalText(page)).toContain(`cd ${project}`);
+    // The command opens the explorer at the terminal's folder.
+    await menuCommand(app, 'explorer.revealCwd');
+    const rootName = page.locator('.explorer-root__name');
+    await expect(rootName).toHaveText('project', { timeout: 10_000 });
+    const tree = page.locator('.explorer-tree');
+    await expect(tree).toContainText('src');
+    // Deeper inside, the tree stays and the folder is revealed and selected (no re-rooting).
+    await runInTerminal(page, 'cd src');
+    const srcRow = tree.locator(`[data-path="${join(project, 'src')}"]`);
+    // (Asked until the shell's new folder has reached the app.)
+    await expect
+      .poll(async () => {
+        await menuCommand(app, 'explorer.revealCwd');
+        return srcRow.getAttribute('aria-selected');
+      })
+      .toBe('true');
+    await expect(rootName).toHaveText('project');
+    // Outside it, the explorer follows the shell to the new folder.
+    await runInTerminal(page, `cd ${other}`);
+    await expect(rootName).toHaveText('other', { timeout: 10_000 });
+    await expect(tree).toContainText('other.txt');
+    // The disk (an over-broad folder) is shown only on the user's request.
+    await runInTerminal(page, 'cd /');
+    const broad = page.locator('[data-explorer-terminal="broad"]');
+    await expect(broad).toBeVisible({ timeout: 10_000 });
+    await expect(broad).toContainText('top of the disk');
+    await expect(broad.getByRole('button', { name: 'Show Its Files' })).toBeVisible();
+    await expect(tree).toHaveCount(0);
+  } finally {
+    await vt.dispose();
+  }
+});
+
+test('Reveal Terminal Folder in Explorer says so when the shell is outside the workspace', async () => {
+  const vt = await launchWithWorkspace();
+  try {
+    const { app, page, project } = vt;
+    const outside = join(project, '..', 'elsewhere');
+    mkdirSync(outside, { recursive: true });
+    await runInTerminal(page, `cd ${outside}`);
+    await expect.poll(() => terminalText(page)).toContain('elsewhere');
+    await menuCommand(app, 'explorer.revealCwd');
+    const toast = page.locator('.toast', { hasText: 'outside the workspace' });
+    await expect(toast).toBeVisible({ timeout: 10_000 });
+    await expect(toast.getByRole('button', { name: 'Open as Workspace' })).toBeVisible();
+    await expect(page.locator('.explorer-root__name')).toHaveText('project');
   } finally {
     await vt.dispose();
   }

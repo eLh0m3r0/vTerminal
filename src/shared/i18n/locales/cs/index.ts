@@ -15,6 +15,7 @@ import notices from './notices';
 import palette from './palette';
 import panes from './panes';
 import preview from './preview';
+import savedCommands from './savedCommands';
 import search from './search';
 import sessions from './sessions';
 import settings from './settings';
@@ -40,6 +41,7 @@ export const cs: LocaleOf<Messages> = {
   palette,
   panes,
   preview,
+  savedCommands,
   search,
   sessions,
   settings,

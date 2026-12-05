@@ -57,6 +57,11 @@ Totéž okno ve světlém motivu:
   odkazy OSC 8, zápis do schránky přes OSC 52 (nejdřív se zeptá; číst ji nejde nikdy), hledání,
   ⌘-klik na URL i na `cesta:řádek:sloupec`, skoky mezi výzvami (⌘↑ / ⌘↓). Integrace pro zsh,
   bash a fish se vkládá, aniž by sahala na vaše dotfiles.
+- **Uložené příkazy** — příkaz, který píšete pořád dokola (`ssh -t server 'tmux new -As …'`),
+  si uložíte pod názvem a spustíte jedinou akcí: z palety příkazů, z nabídky vedle + na liště
+  karet nebo vlastní zkratkou. Spustí se přesně tak, jak je napsaný, ve vašem přihlašovacím shellu,
+  v nové kartě, v rozdělení nebo v terminálu v popředí, ve složce podle vaší volby; Nastavení ›
+  Uložené příkazy.
 - **Rozdělení čehokoli** — každá karta je rozvržení terminálů, editorů, náhledů, porovnání
   a výsledků hledání; podokna i soubory přetáhnete doprostřed podokna (přidat) nebo k jeho
   okraji (rozdělit).

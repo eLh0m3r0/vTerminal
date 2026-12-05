@@ -63,6 +63,12 @@ export default {
     nextPrompt: 'Next Prompt',
     restart: 'Restart Session',
   },
+  savedCommands: {
+    save: 'Save Command…',
+    manage: 'Manage Saved Commands…',
+    /** A saved command in the palette and the keyboard shortcuts ({name}: its name). */
+    run: 'Run: {name}',
+  },
   edit: {
     find: 'Find…',
     findNext: 'Find Next',

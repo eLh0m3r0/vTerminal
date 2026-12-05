@@ -1199,6 +1199,123 @@
   outline: none;
 }
 
+/* ---- Saved commands (SPEC §4.2) ---- */
+.saved-commands {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+.saved-commands > .settings-card {
+  align-self: stretch;
+}
+.saved-commands__intro {
+  margin: 0;
+  max-width: 72ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+.saved-commands__invalid {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-warning);
+}
+.saved-command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
+}
+.saved-command__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  flex: 1;
+  min-width: 0;
+}
+.saved-command__name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-command__command {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-command__meta {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-command__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.saved-command__actions > .keycap {
+  margin-right: var(--space-2);
+}
+.saved-command-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+}
+.saved-command-editor__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+.saved-command-editor__field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.saved-command-editor__field--disabled > .setting-row__label,
+.saved-command-editor__field--disabled > .setting-row__hint {
+  opacity: 0.5;
+}
+.saved-command-editor__input {
+  width: 100%;
+}
+.saved-command-editor__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 100%;
+}
+.saved-command-editor__conflict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-warning);
+}
+.saved-command-editor__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  align-self: stretch;
+}
+.saved-command-editor__delete {
+  margin-right: auto;
+}
+
 /* ---- Privacy ---- */
 .privacy {
   display: flex;

@@ -29,6 +29,7 @@ import { logWarning } from '../../workbench/report';
 import type { FileDrop } from '../panes/dnd';
 import { findController } from '../terminal/registry';
 import { treeOf } from './store';
+import { withFileAccess } from './terminalFolder';
 
 async function isDirectory(
   workspaceId: string,
@@ -75,7 +76,18 @@ export async function handleFileDrop(drop: FileDrop): Promise<void> {
         props: { path, preview: false },
       });
   }
-  for (const item of elsewhere) openItem(item);
+  // Files of a terminal-only workspace's explorer need a grant there (./terminalFolder).
+  if (elsewhere.length > 0)
+    withFileAccess(
+      workspace.id,
+      elsewhere.flatMap((item) => (item.type === 'editor' ? [item.props.path] : [])),
+      () => {
+        for (const item of elsewhere) openItem(item);
+      },
+      (error) => {
+        logWarning('opening dropped files failed', error);
+      },
+    );
   const [first, ...rest] = items;
   if (!first) return;
   let paneId = drop.paneId;

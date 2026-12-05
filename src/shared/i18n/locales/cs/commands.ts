@@ -63,6 +63,11 @@ export default {
     nextPrompt: 'Další výzva',
     restart: 'Restartovat relaci',
   },
+  savedCommands: {
+    save: 'Uložit příkaz…',
+    manage: 'Spravovat uložené příkazy…',
+    run: 'Spustit: {name}',
+  },
   edit: {
     find: 'Najít…',
     findNext: 'Najít další',

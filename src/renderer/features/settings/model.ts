@@ -18,6 +18,7 @@ export const SECTIONS = [
   'general',
   'appearance',
   'terminal',
+  'savedCommands',
   'editor',
   'explorer',
   'ssh',
@@ -111,7 +112,8 @@ export type PanelId =
   | 'notificationsInfo'
   | 'privacy'
   | 'settingsFile'
-  | 'claudeBridge';
+  | 'claudeBridge'
+  | 'savedCommands';
 
 export interface RowSpec {
   readonly section?: SectionId;
@@ -191,6 +193,7 @@ export const SETTING_ROWS: Readonly<Partial<Record<SettingKey, RowSpec>>> = {
   'sessions.onQuit': { group: 'quit', control: select },
   'sessions.confirmCloseRunning': { group: 'closing', control: toggle },
   keybindings: { control: { kind: 'panel', panel: 'keybindings' } },
+  savedCommands: { section: 'savedCommands', control: { kind: 'panel', panel: 'savedCommands' } },
   'agents.enabled': { group: 'detection', control: toggle },
   'agents.processNames': { group: 'detection', control: { kind: 'list' }, dependsOn: 'agents.enabled' },
   'agents.waitingAfterSeconds': { group: 'detection', control: { kind: 'number', step: 1, unit: 'seconds' }, dependsOn: 'agents.enabled' },
@@ -201,6 +204,7 @@ export const SETTING_ROWS: Readonly<Partial<Record<SettingKey, RowSpec>>> = {
   'notifications.commandMinSeconds': { group: 'notifications', control: { kind: 'number', step: 5, unit: 'seconds' }, dependsOn: 'notifications.commandFinished' },
   'notifications.sound': { group: 'notifications', control: toggle, dependsOn: 'notifications.enabled' },
   'agents.dockBadge': { group: 'notifications', control: toggle, dependsOn: 'agents.enabled' },
+  'agents.paneHighlight': { group: 'notifications', control: segmented, dependsOn: 'agents.enabled' },
   'usage.enabled': { group: 'usage', control: toggle },
   'usage.claude': { group: 'usage', control: toggle, dependsOn: 'usage.enabled' },
   'usage.codex': { group: 'usage', control: toggle, dependsOn: 'usage.enabled' },

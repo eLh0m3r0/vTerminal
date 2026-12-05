@@ -77,6 +77,8 @@ export default {
   terminal: {
     missingRoot:
       'vTerminal: the folder {path} does not exist on this host; starting in your home folder.',
+    runMissingFolder:
+      'vTerminal: the folder {path} does not exist on this host; the saved command was not run.',
     tmuxMissing: 'vTerminal: tmux is not installed on this host; starting a plain shell.',
     lost: 'Connection lost',
     ended: 'Remote session ended with code {code}',

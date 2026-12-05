@@ -36,12 +36,25 @@ export function swatchImage(hex: string): NativeImage {
   });
 }
 
-function toTemplate(
+/**
+ * Electron template for renderer-described items. An item with children must be of type
+ * `submenu`: Electron keeps an explicit `type: 'normal'` even when a submenu is attached, and
+ * macOS then shows a plain item that neither opens the submenu nor does anything when clicked.
+ */
+export function contextMenuTemplate(
   items: readonly ContextMenuItem[],
   choose: (id: string) => void,
 ): MenuItemConstructorOptions[] {
   return items.map((item): MenuItemConstructorOptions => {
     if (item.type === 'separator') return { type: 'separator' };
+    if (item.submenu) {
+      return {
+        label: item.label ?? '',
+        type: 'submenu',
+        enabled: item.enabled ?? true,
+        submenu: contextMenuTemplate(item.submenu, choose),
+      };
+    }
     const { id } = item;
     return {
       ...(id !== undefined ? { id } : {}),
@@ -51,7 +64,6 @@ function toTemplate(
       enabled: item.enabled ?? true,
       ...(item.accelerator ? { accelerator: item.accelerator, registerAccelerator: false } : {}),
       ...(item.swatch ? { icon: swatchImage(item.swatch) } : {}),
-      ...(item.submenu ? { submenu: toTemplate(item.submenu, choose) } : {}),
       ...(id !== undefined
         ? {
             click: () => {
@@ -69,7 +81,7 @@ export function popupContextMenu(
   items: readonly ContextMenuItem[],
 ): Promise<string | null> {
   return new Promise((resolve) => {
-    const menu = Menu.buildFromTemplate(toTemplate(items, resolve));
+    const menu = Menu.buildFromTemplate(contextMenuTemplate(items, resolve));
     menu.popup({
       window,
       // On macOS the close callback can run before the chosen item's click handler, so the

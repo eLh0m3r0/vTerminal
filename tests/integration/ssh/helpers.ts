@@ -92,6 +92,7 @@ export function sshStack(sshd: TestSshd, name = 'cp'): SshStack {
         useTmux: () => options.tmux ?? false,
         messages: () => ({
           missingDirectory: (path) => `missing: ${path}`,
+          runMissingFolder: (path) => `run folder missing: ${path}`,
           tmuxMissing: () => 'no tmux',
         }),
       }),

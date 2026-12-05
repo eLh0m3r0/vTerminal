@@ -265,6 +265,7 @@ export function PaneView({
   const View = definition?.component;
   const sessionId = activeItem?.type === 'terminal' ? activeItem.props.sessionId : null;
   const agentState = useSessionAgent(sessionId)?.state;
+  const waitingHighlight = useSettings((state) => state.values['agents.paneHighlight']);
   const headerMode = useSettings((state) => state.values['appearance.paneHeader']);
   const tabBarShown = useTabBarShown();
   // Alone in its tab with one item: the tab names it and the tab bar holds its controls.
@@ -353,6 +354,9 @@ export function PaneView({
       data-pane={pane.id}
       data-active={active ? 'true' : undefined}
       data-agent-state={agentState}
+      data-agent-highlight={
+        agentState === 'waiting' && waitingHighlight !== 'none' ? waitingHighlight : undefined
+      }
       data-solo={!multiplePanes && pane.items.length <= 1 ? 'true' : undefined}
       data-header={headerless ? 'none' : undefined}
       aria-label={activeItem ? undefined : t('panes.areaLabel')}

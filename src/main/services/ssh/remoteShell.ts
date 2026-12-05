@@ -105,10 +105,46 @@ export interface TerminalScriptOptions {
   readonly tmuxSession?: string;
   /** Printed when tmux was requested but is not installed. */
   readonly tmuxMissingMessage?: string;
+  /**
+   * A saved command (SPEC §4.2): the login shell runs it instead of an interactive session, in
+   * `run.folder` (`~`, `~/…` or absolute; default `cwd`). A missing folder ends the run with
+   * `missingDirectoryMessage` — the command never runs elsewhere. No tmux for a run.
+   */
+  readonly run?: { readonly command: string; readonly folder?: string };
+}
+
+/** `cd` into a folder as the user wrote it: `~` and `~/…` are the remote home. */
+function cdTo(folder: string): string {
+  if (folder === '~') return 'cd';
+  if (folder.startsWith('~/')) return `cd -- "$HOME"/${posixQuote(folder.slice(2))}`;
+  return `cd -- ${posixQuote(folder)}`;
+}
+
+/**
+ * Runs the saved command with the remote login shell, as a terminal there would: `-l -i -c` for
+ * zsh, bash and ksh (login and rc files, aliases), `-l -c` for fish, `-c` for anything else.
+ */
+function runLines(
+  options: TerminalScriptOptions,
+  run: NonNullable<TerminalScriptOptions['run']>,
+): string[] {
+  return [
+    `${cdTo(run.folder ?? options.cwd)} 2>/dev/null || { printf '%s\\r\\n' ${posixQuote(options.missingDirectoryMessage)} >&2; exit 1; }`,
+    'COLORTERM=truecolor; export COLORTERM',
+    'TERM_PROGRAM=vTerminal; export TERM_PROGRAM',
+    `VTERM_RUN=${posixQuote(run.command)}`,
+    'VTERM_SH="${SHELL:-/bin/sh}"',
+    'case "${VTERM_SH##*/}" in',
+    '  zsh|bash|ksh|mksh) exec "$VTERM_SH" -l -i -c "$VTERM_RUN" ;;',
+    '  fish) exec "$VTERM_SH" -l -c "$VTERM_RUN" ;;',
+    '  *) exec "$VTERM_SH" -c "$VTERM_RUN" ;;',
+    'esac',
+  ];
 }
 
 /** Script for an interactive remote terminal: cd into the root, then the user's login shell. */
 export function terminalScript(options: TerminalScriptOptions): string {
+  if (options.run !== undefined) return runLines(options, options.run).join('\n');
   const lines = [
     `cd -- ${posixQuote(options.cwd)} 2>/dev/null || { printf '%s\\r\\n' ${posixQuote(options.missingDirectoryMessage)} >&2; cd; }`,
     'COLORTERM=truecolor; export COLORTERM',

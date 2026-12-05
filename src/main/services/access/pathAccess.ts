@@ -9,6 +9,10 @@
  * - Changing the tree (create, rename, delete, move, copy/import targets, Undo): additionally
  *   the *real* folder that changes must lie inside the real root, so a symlinked folder that
  *   points elsewhere can be browsed but never written through by the explorer.
+ * - A terminal-only workspace of this Mac may get a *terminal folder* (`setTerminalFolder`): the
+ *   folder one of its shells is in, confirmed by `terminalFolder.ts`. Its explorer then works
+ *   there exactly as in a workspace root; it is held in memory only, replaced when the terminal
+ *   moves on, and gone with the workspace.
  * - Files outside every root need a grant (grants.ts) that main recorded itself when the path
  *   arrived through a trusted channel: a native open dialog or Finder drop (resolved in the
  *   preload), Finder's file clipboard read by main, or a terminal path link main confirmed to
@@ -17,15 +21,17 @@
 import { HostError, type Host } from '@shared/host/types';
 import { isSameOrInside, dirname } from '@shared/explorer/paths';
 import { canonicalPathProblem } from '@shared/schema';
-import { fileRootOf, type WorkspaceKind } from '@shared/state/schema';
+import { fileRootOf, isRootless, type WorkspaceKind } from '@shared/state/schema';
 import { IpcError } from '../../ipc/register';
 import type { GrantStore } from './grants';
 
 export interface AccessWorkspace {
   readonly id: string;
   readonly kind: WorkspaceKind;
-  /** Absent for a terminal-only (`sessions`) workspace: it gives access to no folder at all. */
+  /** Absent for a terminal-only workspace: only a confirmed terminal folder gives it one. */
   readonly root?: string | undefined;
+  /** A terminal-only workspace of SSH sessions (never gets a terminal folder). */
+  readonly sshHost?: string | undefined;
 }
 
 export interface PathAccessDeps {
@@ -45,7 +51,39 @@ export function assertCanonical(path: string): void {
 }
 
 export class PathAccess {
+  /** Terminal folders of terminal-only workspaces of this Mac (workspace id → folder). */
+  private readonly terminalFolders = new Map<string, string>();
+
   constructor(private readonly deps: PathAccessDeps) {}
+
+  /**
+   * The explorer folder of a terminal-only workspace of this Mac (only after `terminalFolder.ts`
+   * confirmed that one of its shells is in it); null forgets it.
+   */
+  setTerminalFolder(workspaceId: string, folder: string | null): void {
+    assertCanonical(folder ?? '/');
+    const workspace = this.workspace(workspaceId);
+    if (!isRootless(workspace.kind) || workspace.sshHost !== undefined)
+      throw new IpcError('invalid-arguments', `workspace ${workspaceId} has a folder of its own`);
+    if (folder === null) this.terminalFolders.delete(workspaceId);
+    else this.terminalFolders.set(workspaceId, folder);
+  }
+
+  /** The folder the workspace's file access covers: its root, or its terminal folder. */
+  private folderOf(workspace: AccessWorkspace): string | null {
+    const root = fileRootOf(workspace);
+    if (root !== null) return root;
+    return isRootless(workspace.kind) && workspace.sshHost === undefined
+      ? (this.terminalFolders.get(workspace.id) ?? null)
+      : null;
+  }
+
+  /** That folder when it is on this Mac (a local root or a terminal folder). */
+  private localFolderOf(workspace: AccessWorkspace): string | null {
+    return workspace.kind === 'ssh' || workspace.sshHost !== undefined
+      ? null
+      : this.folderOf(workspace);
+  }
 
   private workspace(workspaceId: string): AccessWorkspace {
     const workspace = this.deps.workspaces().find((w) => w.id === workspaceId);
@@ -53,9 +91,9 @@ export class PathAccess {
     return workspace;
   }
 
-  /** The workspace's folder; a terminal-only workspace has none (`no-folder`). */
+  /** The workspace's folder; a terminal-only workspace has none (`no-folder`) — unless it has a terminal folder. */
   rootOf(workspaceId: string): string {
-    const root = fileRootOf(this.workspace(workspaceId));
+    const root = this.folderOf(this.workspace(workspaceId));
     if (root === null)
       throw new IpcError('no-folder', `workspace ${workspaceId} is not bound to a folder`);
     return root;
@@ -94,7 +132,7 @@ export class PathAccess {
   /** Documents, images, `HEAD` contents: inside this workspace's root or granted. */
   readable(workspaceId: string, path: string): void {
     assertCanonical(path);
-    const root = fileRootOf(this.workspace(workspaceId));
+    const root = this.folderOf(this.workspace(workspaceId));
     if (root !== null && isSameOrInside(path, root)) return;
     if (this.deps.grants.has(this.deps.hostFor(workspaceId).id, path)) return;
     throw outside(path);
@@ -130,14 +168,10 @@ export class PathAccess {
    */
   async movableImportSource(path: string): Promise<void> {
     this.importable(path);
-    const owner = this.deps
-      .workspaces()
-      .find(
-        (workspace) =>
-          workspace.kind === 'local' &&
-          workspace.root !== undefined &&
-          isSameOrInside(path, workspace.root),
-      );
+    const owner = this.deps.workspaces().find((workspace) => {
+      const folder = this.localFolderOf(workspace);
+      return folder !== null && isSameOrInside(path, folder);
+    });
     if (owner) await this.writableEntry(owner.id, path);
   }
 
@@ -145,14 +179,10 @@ export class PathAccess {
   isLocalKnown(path: string): boolean {
     if (canonicalPathProblem(path) !== null) return false;
     if (this.deps.grants.has(this.deps.localHostId, path)) return true;
-    return this.deps
-      .workspaces()
-      .some(
-        (workspace) =>
-          workspace.kind === 'local' &&
-          workspace.root !== undefined &&
-          isSameOrInside(path, workspace.root),
-      );
+    return this.deps.workspaces().some((workspace) => {
+      const folder = this.localFolderOf(workspace);
+      return folder !== null && isSameOrInside(path, folder);
+    });
   }
 
   grant(hostId: string, path: string): void {
@@ -176,6 +206,8 @@ export class PathAccess {
       if (error instanceof HostError) return false;
       throw error;
     }
+    // Only a real root counts: files of a terminal folder open in a workspace with a folder,
+    // which needs the grant (and keeps it after the terminal moves on).
     const root = fileRootOf(this.workspace(workspaceId));
     if (root === null || !isSameOrInside(path, root)) this.deps.grants.grant(host.id, path);
     return true;

@@ -48,6 +48,7 @@ import {
 } from './security';
 import { GrantStore } from './services/access/grants';
 import { PathAccess } from './services/access/pathAccess';
+import { browseTerminalFolder } from './services/access/terminalFolder';
 import { createAgentRuntime } from './services/agents/runtime';
 import { UsageService, usageFolders } from './services/usage';
 import {
@@ -314,6 +315,21 @@ const terminalEnvOptions: TerminalEnvOptions = {
 
 const rootWatchers = new RootWatchers();
 
+/** vtnative for best-effort lookups (memory footprint, a shell's folder); null without it. */
+const optionalNative = (() => {
+  let native: NativeApi | null | undefined;
+  return (): NativeApi | null => {
+    if (native === undefined) {
+      try {
+        native = loadNative(nativeAddon, { packaged: app.isPackaged });
+      } catch {
+        native = null;
+      }
+    }
+    return native;
+  };
+})();
+
 const appearance = createAppearanceRuntime({
   settings: () => settingsStore.values,
   translator: () => translator,
@@ -322,19 +338,10 @@ const appearance = createAppearanceRuntime({
     const stats = await (await sessions.connection()).request('stats', {});
     return { pid: stats.pid, rss: stats.rss };
   },
-  footprint: (() => {
-    let native: NativeApi | null | undefined;
-    return (pid: number) => {
-      if (native === undefined) {
-        try {
-          native = loadNative(nativeAddon, { packaged: app.isPackaged });
-        } catch {
-          native = null;
-        }
-      }
-      return native ? native.physFootprint(pid) : null;
-    };
-  })(),
+  footprint: (pid) => {
+    const native = optionalNative();
+    return native ? native.physFootprint(pid) : null;
+  },
   background: (values) => windowBackground(values),
   logger,
 });
@@ -397,6 +404,7 @@ const ssh: SshService = new SshService({
   workspaces: () => stateStore.current.workspaces,
   messages: () => ({
     missingDirectory: (path) => translator.t('ssh.terminal.missingRoot', { path }),
+    runMissingFolder: (path) => translator.t('ssh.terminal.runMissingFolder', { path }),
     tmuxMissing: () => translator.t('ssh.terminal.tmuxMissing'),
   }),
   logger,
@@ -712,6 +720,35 @@ function registerIpc(): void {
         // Canonical spelling and broad-root reason by identity (round 3 N13).
         return inspectLocalFolder(path, userInfo().homedir);
       },
+      browseTerminalFolder: (workspaceId, sessionId, path, allowBroad) =>
+        browseTerminalFolder(
+          {
+            workspaces: () => stateStore.current.workspaces,
+            runningPid: async (id) => {
+              try {
+                const info = await sessions.info(id);
+                return info.status === 'running' ? info.pid : null;
+              } catch {
+                return null;
+              }
+            },
+            processCwd: (pid) => {
+              try {
+                return optionalNative()?.processCwd(pid) ?? null;
+              } catch {
+                return null;
+              }
+            },
+            inspect: (folder) => inspectLocalFolder(folder, userInfo().homedir),
+            setTerminalFolder: (id, folder) => {
+              access.setTerminalFolder(id, folder);
+            },
+          },
+          workspaceId,
+          sessionId,
+          path,
+          allowBroad,
+        ),
     },
     checkSender,
     logger,

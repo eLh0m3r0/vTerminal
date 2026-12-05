@@ -415,14 +415,26 @@ export async function launchWithWorkspace(
  * Native context menus and message boxes cannot be clicked by Playwright. These test-side
  * monkeypatches (applied in the main process of the app under test, never shipped) answer them.
  */
+/**
+ * Answers the next native context menu with the item `itemId`, reached the way a user can: only
+ * through items macOS shows as submenus (`type: 'submenu'`), not any item that merely carries
+ * one (getMenuItemById would find those too and hide a submenu that never opens).
+ */
 export async function answerNextMenu(app: ElectronApplication, itemId: string): Promise<void> {
   await app.evaluate(({ Menu }, id) => {
     const proto = Menu.prototype as unknown as {
       popup: (options?: { callback?: () => void }) => void;
     };
     proto.popup = function popup(this: Electron.Menu, options?: { callback?: () => void }): void {
-      const item = this.getMenuItemById(id);
-      item?.click();
+      const find = (items: Electron.MenuItem[]): Electron.MenuItem | null => {
+        for (const item of items) {
+          if (item.id === id) return item;
+          const nested = item.type === 'submenu' && item.submenu ? find(item.submenu.items) : null;
+          if (nested) return nested;
+        }
+        return null;
+      };
+      find(this.items)?.click();
       options?.callback?.();
     };
   }, itemId);

@@ -13,6 +13,16 @@ export const terminalItemProps = v.object({
    * in the recovered workspace of that host and restarts over ssh in its folder (`cwd`). An SSH
    * session of unknown host is never restarted: a local shell in its place would pose as it.
    */
+  /**
+   * The terminal of a saved command (SPEC §4.2): its id (Restart runs it again, while it still
+   * exists) and name (the terminal's title). Never run on its own: only by Restart.
+   */
+  savedCommand: v.optional(
+    v.object({
+      id: v.id(),
+      name: v.string({ min: 1, max: 200 }),
+    }),
+  ),
   recovered: v.optional(
     v.object({
       program: v.string({ min: 1, max: 200 }),

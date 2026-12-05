@@ -7,6 +7,7 @@
  * Paths are absolute POSIX paths on the host. Binary content is Uint8Array. Every method rejects
  * with a {@link HostError} whose `code` is one of {@link HOST_ERROR_CODES}.
  */
+import type { SessionRun } from '../savedCommands/model';
 
 export type HostKind = 'local' | 'ssh';
 
@@ -172,6 +173,11 @@ export interface TerminalRequest {
   readonly scrollback: number;
   /** Present when recreating a session from its pre-reboot snapshot. */
   readonly restoreBanner?: string;
+  /**
+   * A saved command run by the user's login shell instead of an interactive shell (never
+   * together with `restoreBanner`); the session ends with it.
+   */
+  readonly run?: SessionRun;
 }
 
 /** What a started terminal reports back; mirrors the daemon's SessionInfo essentials. */

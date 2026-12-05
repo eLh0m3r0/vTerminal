@@ -4,13 +4,19 @@
  * moving) and the language.
  */
 import { useMemo, useState } from 'react';
-import { commandDescriptors, getCommand, type ContextKey } from '@shared/commands';
+import { getCommand, type ContextKey } from '@shared/commands';
 import { formatKeybinding } from '@shared/commands/keybinding';
 import type { Translate } from '@shared/i18n';
 import '@shared/themes/catalog';
 import { availableThemes } from '@shared/settings/theme';
 import type { Theme } from '@shared/themes';
-import { currentContext, isEnabled, keybindingFor, runCommand } from '../../commands/registry';
+import {
+  currentContext,
+  isEnabled,
+  keybindingFor,
+  offeredCommands,
+  runCommand,
+} from '../../commands/registry';
 import { useT } from '../../i18n';
 import { useSettings } from '../../store/settings';
 import { selectTab, selectWorkspace, useWorkspaces } from '../../store/workspace';
@@ -42,7 +48,8 @@ function commandEntries(
   context: Readonly<Record<ContextKey, boolean>>,
   query: string,
 ): Entry[] {
-  const commands = commandDescriptors.filter(
+  // Saved commands are offered only where their scope allows (SPEC §4.2).
+  const commands = offeredCommands().filter(
     (command) => command.id !== 'palette.commands' && !(command.devOnly && import.meta.env.PROD),
   );
   const make = (command: (typeof commands)[number], group: string): Entry => {

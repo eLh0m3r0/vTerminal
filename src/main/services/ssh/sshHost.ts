@@ -24,6 +24,8 @@ import { remoteShellCommand, terminalScript } from './remoteShell';
 export interface SshHostMessages {
   /** Shown in the terminal when the remote root is gone. */
   missingDirectory(path: string): string;
+  /** Shown when a saved command's remote folder is gone (the command does not run). */
+  runMissingFolder(path: string): string;
   tmuxMissing(): string;
 }
 
@@ -66,11 +68,17 @@ export class SshHost implements Host {
   async spawnTerminal(request: TerminalRequest): Promise<SpawnedTerminal> {
     const { connections, target } = this.options;
     const messages = this.options.messages();
-    const tmux = this.options.useTmux(request.sessionId);
+    const { run } = request;
+    // A saved command runs once, in its own shell: never inside the workspace's tmux session.
+    const tmux = run === undefined && this.options.useTmux(request.sessionId);
     const cwd = this.options.folder?.(request.sessionId, request.cwd) ?? request.cwd;
     const script = terminalScript({
       cwd,
-      missingDirectoryMessage: messages.missingDirectory(cwd),
+      missingDirectoryMessage:
+        run !== undefined
+          ? messages.runMissingFolder(run.folder ?? cwd)
+          : messages.missingDirectory(cwd),
+      ...(run !== undefined ? { run } : {}),
       ...(tmux
         ? {
             tmuxSession: tmuxSessionName(request.sessionId),

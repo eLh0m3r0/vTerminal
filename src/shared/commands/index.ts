@@ -11,6 +11,7 @@ import { explorerCommands } from './definitions/explorer';
 import { helpCommands } from './definitions/help';
 import { paletteCommands } from './definitions/palette';
 import { paneCommands } from './definitions/panes';
+import { savedCommandCommands } from './definitions/savedCommands';
 import { sshCommands } from './definitions/ssh';
 import { tabCommands } from './definitions/tabs';
 import { terminalCommands } from './definitions/terminal';
@@ -28,6 +29,7 @@ export const commandDescriptors: readonly CommandDescriptor[] = [
   ...paneCommands,
   ...explorerCommands,
   ...terminalCommands,
+  ...savedCommandCommands,
   ...editorCommands,
   ...viewCommands,
   ...sshCommands,

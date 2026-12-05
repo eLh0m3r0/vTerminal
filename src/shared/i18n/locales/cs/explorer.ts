@@ -29,13 +29,35 @@ export default {
   empty: {
     noWorkspace: 'Otevřete složku a její soubory uvidíte tady.',
     openFolder: 'Otevřít složku…',
-    loose:
-      'Tento terminál nepatří do žádného pracovního prostoru, a tak tu není žádná složka projektu.',
     looseAction: 'Otevřít tuto složku jako pracovní prostor',
-    recovered:
-      'Tyto terminály běžely mimo jakýkoli pracovní prostor, takže tu není žádná složka projektu.',
     folder: 'Tato složka je prázdná.',
     newFile: 'Nový soubor',
+  },
+  terminal: {
+    following: 'Složka aktivního terminálu',
+    unknown: 'Složka tohoto terminálu zatím není známá.',
+    ended: 'Tento terminál skončil, a tak jeho složku nelze zobrazit.',
+    missing: 'Složka terminálu už neexistuje.',
+    unconfirmed:
+      'vTerminal nemohl ověřit, že je shell terminálu v této složce, a tak její soubory nezobrazuje.',
+    error: 'Složku terminálu nelze zobrazit: {message}',
+    remote:
+      'Vzdálené shelly svou složku nehlásí, a tak průzkumník nemůže tento terminál na {host} sledovat. Chcete-li tam procházet soubory, otevřete na něm složku jako pracovní prostor SSH.',
+    remoteAction: 'Připojit se k serveru SSH…',
+    broad: {
+      disk: 'Tento terminál je v kořeni disku.',
+      home: 'Tento terminál je ve vaší domovské složce.',
+      aboveHome: 'Tento terminál je ve složce, která obsahuje vaši domovskou složku.',
+      topLevel: 'Tento terminál je v systémové složce.',
+    },
+    broadDetail:
+      'Průzkumník by v ní ukázal úplně vše a soubory kdekoli uvnitř by z něj šlo upravit, přejmenovat, přesunout nebo vyhodit do koše.',
+    broadAction: 'Zobrazit její soubory',
+  },
+  revealCwd: {
+    noTerminal: 'Aktivní podokno není terminál, a tak není co zobrazit.',
+    outside: 'Terminál je ve složce {path}, mimo pracovní prostor „{workspace}“.',
+    openAsWorkspace: 'Otevřít jako pracovní prostor',
   },
   footer: {
     label: 'Výběr',

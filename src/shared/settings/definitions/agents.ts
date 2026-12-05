@@ -13,6 +13,8 @@ export const agentSettings = {
   'agents.waitingAfterSeconds': setting(v.number({ int: true, min: 2, max: 120 }), 5),
   /** Show the number of waiting agents on the Dock icon. */
   'agents.dockBadge': setting(v.boolean(), true),
+  /** How a pane whose agent waits for input is marked on top of its state dot (none by default). */
+  'agents.paneHighlight': setting(v.oneOf(['none', 'line', 'border']), 'none'),
   'notifications.enabled': setting(v.boolean(), true),
   'notifications.agentWaiting': setting(v.boolean(), true),
   'notifications.agentDone': setting(v.boolean(), true),

@@ -45,7 +45,10 @@ export function programName(foreground: string | null): string | null {
  * Title of a terminal: agent + folder (+ state), else the program's own title, else the
  * foreground program + folder, else the folder. A recovered terminal (one vTerminal found
  * in no layout) always names its program — "zsh — ~", "sh — /", "ssh — app" — since a bare
- * folder says nothing about a session nobody placed.
+ * folder says nothing about a session nobody placed. A saved command's terminal is named after
+ * the command (SPEC §4.2) — the name the user gave it says more than the program it runs or the
+ * title that program sets; an agent in it keeps its name and state, with the command's name in
+ * place of the folder.
  */
 export function terminalTitle(
   t: Translate,
@@ -63,10 +66,12 @@ export function terminalTitle(
     : recovered.host !== undefined
       ? basename(item.props.cwd)
       : t('sessions.recovered.remoteFolder');
+  const label = item.props.savedCommand?.name;
   if (agent) {
-    const name = `${agentDisplayName(agent.agent)} — ${folder}`;
+    const name = `${agentDisplayName(agent.agent)} — ${label ?? folder}`;
     return agent.state === 'idle' ? name : `${name} · ${t(SHORT_STATE[agent.state])}`;
   }
+  if (label !== undefined) return label;
   if (info?.title) return info.title;
   const shell = info ? basename(info.file) : null;
   const program = programName(info?.foreground ?? null);

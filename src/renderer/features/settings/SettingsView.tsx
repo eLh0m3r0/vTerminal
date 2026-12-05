@@ -21,6 +21,7 @@ import { groupLabel, optionLabel, sectionLabel, settingHint, settingLabel } from
 import { NotificationsInfo, SettingsFilePanel, WorkspaceColorsPanel } from './MiscPanels';
 import { buildModel, type PanelRow, type Row, type SectionId, type SectionModel } from './model';
 import { PrivacyPanel } from './PrivacyPanel';
+import { SavedCommandsPanel } from './SavedCommandsPanel';
 import { SettingRowView } from './SettingRowView';
 import { ThemesPanel } from './ThemesPanel';
 import './settings.css';
@@ -29,6 +30,7 @@ const SECTION_ICONS: Readonly<Record<SectionId, IconName>> = {
   general: 'sliders',
   appearance: 'palette',
   terminal: 'terminal',
+  savedCommands: 'play',
   editor: 'file',
   explorer: 'folder',
   ssh: 'layers',
@@ -56,6 +58,9 @@ function rowKeywords(t: Translate, row: Row): string {
     if (row.panel === 'notificationsInfo') parts.push(t('settings.notificationsPanel.test'));
     if (row.panel === 'claudeBridge') parts.push(t('settings.claudeBridge.toggle'), 'statusLine');
     if (row.panel === 'settingsFile') parts.push(t('settings.openFile'), 'settings.json');
+    if (row.panel === 'savedCommands')
+      for (const command of useSettings.getState().values.savedCommands)
+        parts.push(command.name, command.command);
   }
   return fold(parts.join(' '));
 }
@@ -91,6 +96,8 @@ function PanelView({ row }: { readonly row: PanelRow }): React.JSX.Element {
       return <SettingsFilePanel />;
     case 'claudeBridge':
       return <ClaudeBridgePanel />;
+    case 'savedCommands':
+      return <SavedCommandsPanel />;
   }
 }
 

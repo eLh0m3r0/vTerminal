@@ -16,6 +16,7 @@ import { installExplorer } from './features/explorer/runtime';
 import { installAgents } from './features/agents';
 import { installPalette } from './features/palette';
 import { installSettingsCommands } from './features/settings/commands';
+import { installSavedCommands } from './features/savedCommands';
 import { installTerminalFind } from './features/terminal/find';
 import { installTerminalMenu } from './features/terminal/menu';
 import { installTerminalRuntime, terminalEngine } from './features/terminal/registry';
@@ -82,6 +83,7 @@ async function boot(): Promise<void> {
   installTerminalFind();
   installPalette();
   installSettingsCommands();
+  installSavedCommands();
   const [info, settings, state, notices] = await Promise.all([
     call(bridge.app.getInfo()),
     call(bridge.settings.get()),

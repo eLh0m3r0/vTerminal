@@ -14,6 +14,7 @@ import {
 } from '@shared/commands/editing';
 import { formatKeybinding, keybindingId, type Keybinding } from '@shared/commands/keybinding';
 import type { MessageKey, Translate } from '@shared/i18n';
+import { savedCommandDescriptor, type SavedCommand } from '@shared/savedCommands/model';
 import { Button, IconButton } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { useT } from '../../i18n';
@@ -23,8 +24,11 @@ import { fold } from '../../components/palette/fuzzy';
 import { humanize, optionalMessage } from './labels';
 import { resetSetting, writeSetting } from './write';
 
-const visibleCommands = (): CommandDescriptor[] =>
-  commandDescriptors.filter((command) => !(command.devOnly && import.meta.env.PROD));
+/** Every command, saved commands (SPEC §4.2) included — in every scope. */
+const visibleCommands = (saved: readonly SavedCommand[]): CommandDescriptor[] => [
+  ...commandDescriptors.filter((command) => !(command.devOnly && import.meta.env.PROD)),
+  ...saved.map(savedCommandDescriptor),
+];
 
 function categoryOf(t: Translate, id: string): string {
   const prefix = id.split('.')[0] ?? id;
@@ -55,7 +59,8 @@ export function KeybindingsPanel(): React.JSX.Element {
   const overrides = useSettings((state) => state.values.keybindings);
   const [query, setQuery] = useState('');
   const [recording, setRecording] = useState<Recording | null>(null);
-  const commands = useMemo(() => visibleCommands(), []);
+  const saved = useSettings((state) => state.values.savedCommands);
+  const commands = useMemo(() => visibleCommands(saved), [saved]);
   const effective = useMemo(() => effectiveKeybindings(overrides, commands), [overrides, commands]);
   const conflicts = useMemo(() => findConflicts(commands, effective), [commands, effective]);
   const conflictCount = conflicts.size;

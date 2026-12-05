@@ -18,6 +18,9 @@ import {
   useWorkspaces,
 } from '../../store/workspace';
 import { closeTab, newTab } from '../../workbench/actions';
+import { useSettings } from '../../store/settings';
+import { inScope } from '@shared/savedCommands/model';
+import { showSavedCommandsMenu } from '../savedCommands';
 import { activeDrag, endDrag, startDrag } from '../panes/dnd';
 import { PaneActions } from '../panes/PaneActions';
 import { showTabMenu } from './tabMenu';
@@ -197,6 +200,10 @@ export function TabBar(): React.JSX.Element {
     strip?.querySelector('.tab--active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [strip, activeTabId, tabCount]);
   const overflowing = fade.start || fade.end;
+  // Saved commands offered here (SPEC §4.2): the + button gets a menu of them.
+  const hasSaved = useSettings((state) =>
+    state.values.savedCommands.some((command) => inScope(command, workspace)),
+  );
   return (
     <div className="tab-bar">
       <div
@@ -235,6 +242,21 @@ export function TabBar(): React.JSX.Element {
           {...(shortcut('tab.new') ? { shortcut: shortcut('tab.new') } : {})}
           onClick={() => {
             newTab(workspace.id);
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            showSavedCommandsMenu();
+          }}
+        />
+      )}
+      {workspace && hasSaved && (
+        <IconButton
+          icon="chevronDown"
+          size="sm"
+          className="tab-bar__saved"
+          label={t('savedCommands.menuLabel')}
+          onClick={() => {
+            showSavedCommandsMenu();
           }}
         />
       )}

@@ -600,8 +600,13 @@ export class LocalHost implements Host {
       shell,
       integrationDir: config.shellIntegration ? this.options.integrationDir : null,
       env,
+      ...(request.run !== undefined ? { command: request.run.command } : {}),
     });
-    const cwd = await this.usableDirectory(request.cwd, env.HOME ?? '/');
+    // A saved command runs in the folder the user chose or not at all (never somewhere else).
+    const cwd =
+      request.run !== undefined
+        ? await this.existingDirectory(request.cwd)
+        : await this.usableDirectory(request.cwd, env.HOME ?? '/');
     const info = await this.options.launcher.create({
       id: request.sessionId,
       spec: {
@@ -642,6 +647,17 @@ export class LocalHost implements Host {
   }
 
   /** The requested directory if it still exists, else the fallback (e.g. a deleted project dir). */
+  private async existingDirectory(path: string): Promise<string> {
+    let isDirectory: boolean;
+    try {
+      isDirectory = (await stat(path)).isDirectory();
+    } catch (error) {
+      throw toHostError(error, path);
+    }
+    if (!isDirectory) throw new HostError('not-a-directory', 'not a folder', path);
+    return path;
+  }
+
   private async usableDirectory(path: string, fallback: string): Promise<string> {
     try {
       if ((await stat(path)).isDirectory()) return path;

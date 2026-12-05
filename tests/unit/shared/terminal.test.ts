@@ -196,6 +196,28 @@ describe('shellLaunch', () => {
     ]);
   });
 
+  it('a saved command runs through -c after the launch arguments, as one argument', () => {
+    const command = `echo "it's" && ls | wc -l`;
+    expect(shellLaunch({ shell: '/bin/zsh', integrationDir: dir, env: {}, command }).args).toEqual([
+      '-l',
+      '-i',
+      '-c',
+      command,
+    ]);
+    expect(
+      shellLaunch({ shell: '/bin/bash', integrationDir: null, env: { HOME: '/h' }, command }).args,
+    ).toEqual(['-l', '-i', '-c', command]);
+    expect(
+      shellLaunch({ shell: '/usr/bin/fish', integrationDir: dir, env: {}, command }).args,
+    ).toEqual(['-l', '--init-command', `source '${dir}/fish/vterm.fish'`, '-c', command]);
+    // Unknown shells: -c alone (`-l` next to `-c` is not universal, e.g. csh).
+    expect(shellLaunch({ shell: '/bin/tcsh', integrationDir: dir, env: {}, command })).toEqual({
+      file: '/bin/tcsh',
+      args: ['-c', command],
+      env: {},
+    });
+  });
+
   it('plain login shell when disabled or unsupported', () => {
     for (const shell of ['/bin/zsh', '/bin/bash', '/usr/bin/fish']) {
       expect(shellLaunch({ shell, integrationDir: null, env: {} })).toEqual({

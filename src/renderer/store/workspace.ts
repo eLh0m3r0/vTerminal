@@ -413,8 +413,7 @@ export function terminalsWorkspace(state: UiState = get()): Workspace | null {
  * Opens a loose terminal in `cwd`: a tab of the built-in terminals group (created on demand,
  * after the project workspaces, and gone again with its last tab). Returns the tab id.
  */
-export function addLooseTerminal(cwd: string, name: string): string {
-  const tab = createTab(cwd);
+export function addLooseTerminal(cwd: string, name: string, tab: Tab = createTab(cwd)): string {
   const existing = terminalsWorkspace();
   if (existing) {
     addTab(existing.id, tab);

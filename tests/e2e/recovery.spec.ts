@@ -67,7 +67,7 @@ test.describe('SSH sessions', () => {
         `ssh — ${sshd.remoteRoot.slice(sshd.remoteRoot.lastIndexOf('/') + 1)}`,
       );
       await page.keyboard.press('Shift+Meta+E');
-      await expect(page.locator('[data-explorer-recovered]')).toBeVisible();
+      await expect(page.locator('[data-explorer-terminal="remote"]')).toBeVisible();
       await expect(page.locator('.explorer-tree')).toHaveCount(0);
       await page.locator('[data-terminal] .xterm-helper-textarea').first().focus();
       // ⇧⌘F has nothing to search here: no search item opens.

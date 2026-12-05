@@ -18,6 +18,7 @@ import notices from './notices';
 import palette from './palette';
 import panes from './panes';
 import preview from './preview';
+import savedCommands from './savedCommands';
 import search from './search';
 import sessions from './sessions';
 import shell from './shell';
@@ -42,6 +43,7 @@ export const enCore = {
   palette,
   panes,
   preview,
+  savedCommands,
   search,
   sessions,
   shell,

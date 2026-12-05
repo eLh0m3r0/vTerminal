@@ -56,6 +56,10 @@ The same window in a light theme:
   links, OSC 52 clipboard writes (asked first; reading is never allowed), find, ⌘-click on URLs
   and `path:line:col`, jump between prompts (⌘↑ / ⌘↓). Shell integration for zsh, bash and fish
   is injected without touching your dotfiles.
+- **Saved commands** — keep a command you type again and again (`ssh -t host 'tmux new -As …'`)
+  under a name and run it with one action: from the command palette, the menu next to the tab
+  bar's +, or its own shortcut. It runs exactly as written in your login shell, in a new tab, a
+  split or the terminal in front, in the folder you choose; Settings › Saved Commands.
 - **Splits of anything** — every tab is a split layout of terminals, editors, previews, diffs and
   search results; drag panes and files onto a pane's centre (stack) or edge (split).
 - **Explorer** — one FSEvents watcher per workspace, symlink handling (badges, cycles, broken

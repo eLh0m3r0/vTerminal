@@ -95,6 +95,7 @@ function service(
     build,
     restartAnswers,
     foreignStopWaitMs,
+    requests,
   }: {
     nativePath?: string;
     problems?: ServiceProblem[];
@@ -104,6 +105,8 @@ function service(
     /** Answers to "restart the session service?", recording the reasons asked with. */
     restartAnswers?: { answer: boolean; asked: string[] };
     foreignStopWaitMs?: number;
+    /** Records what the host was asked to start. */
+    requests?: TerminalRequest[];
   } = {},
 ): { service: SessionService; starts: () => number } {
   let starts = 0;
@@ -134,6 +137,7 @@ function service(
     hostFor: () =>
       ({
         spawnTerminal: async (request: TerminalRequest) => {
+          requests?.push(request);
           const info = await sessions.create({
             id: request.sessionId,
             spec: {
@@ -204,6 +208,33 @@ describe('session service', () => {
     expect(again.origin).toBe('restored');
     expect(again.attach.snapshot).toContain('-- restored --');
     expect((await open(sessions, 'corrupt1')).origin).toBe('existing');
+  });
+
+  it('a saved command runs only in a session started afresh, never on a restore (SPEC §4.2)', async () => {
+    const home = tempHome();
+    cleanups.push(() => endDaemonIn(home));
+    const { sessionsDir } = homeLayout(home);
+    const requests: TerminalRequest[] = [];
+    const { service: sessions } = service(home, { requests });
+    const run = { command: 'echo hi' };
+    const args = { id: 'run1', workspaceId: 'w1', cwd: '/tmp', cols: 80, rows: 24, run };
+    expect((await sessions.open(args, contents)).origin).toBe('created');
+    expect(requests.map((request) => request.run)).toEqual([run]);
+    // Re-attaching to the running session starts nothing.
+    expect((await sessions.open(args, contents)).origin).toBe('existing');
+    expect(requests).toHaveLength(1);
+    // Restart (the user's action) runs it again.
+    await sessions.restart(args, contents);
+    expect(requests[1]?.run).toEqual(run);
+    // After a "reboot" the session comes back from its snapshot as a plain shell.
+    const client = await sessions.connection();
+    const pid = client.daemonPid;
+    process.kill(pid, 'SIGTERM');
+    await waitForExit(pid);
+    await waitFor(() => readdirSync(sessionsDir).includes('run1.json'));
+    expect((await sessions.open(args, contents)).origin).toBe('restored');
+    expect(requests[2]?.restoreBanner).toBeDefined();
+    expect(requests[2]?.run).toBeUndefined();
   });
 
   it('input typed while the session service was lost never reaches the shell that replaces it', async () => {

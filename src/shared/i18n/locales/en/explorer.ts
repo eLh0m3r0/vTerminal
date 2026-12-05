@@ -29,12 +29,36 @@ export default {
   empty: {
     noWorkspace: 'Open a folder to browse its files here.',
     openFolder: 'Open Folder…',
-    loose: 'This terminal is not part of a workspace, so there is no project folder to show.',
     looseAction: 'Open This Folder as a Workspace',
-    recovered:
-      'These terminals were found running without a workspace, so there is no project folder to show.',
     folder: 'This folder is empty.',
     newFile: 'New File',
+  },
+  /** The explorer of a terminal-only workspace: the folder of its active terminal. */
+  terminal: {
+    following: 'Folder of the active terminal',
+    unknown: 'The folder of this terminal is not known yet.',
+    ended: 'This terminal has ended, so its folder can’t be shown.',
+    missing: 'The terminal’s folder no longer exists.',
+    unconfirmed:
+      'vTerminal could not confirm that the terminal’s shell is in this folder, so its files are not shown.',
+    error: 'The terminal’s folder can’t be shown: {message}',
+    remote:
+      'Remote shells don’t report their folder, so the explorer can’t follow this terminal on {host}. To browse files there, open a folder on it as an SSH workspace.',
+    remoteAction: 'Connect to SSH Host…',
+    broad: {
+      disk: 'This terminal is at the top of the disk.',
+      home: 'This terminal is in your home folder.',
+      aboveHome: 'This terminal is in a folder that contains your home folder.',
+      topLevel: 'This terminal is in a system-wide folder.',
+    },
+    broadDetail:
+      'Its explorer would list everything in it, and files anywhere inside could be changed, renamed, moved or trashed from it.',
+    broadAction: 'Show Its Files',
+  },
+  revealCwd: {
+    noTerminal: 'The active pane is not a terminal, so there is no terminal folder to show.',
+    outside: 'The terminal is in {path}, outside the workspace “{workspace}”.',
+    openAsWorkspace: 'Open as Workspace',
   },
   footer: {
     label: 'Selection',

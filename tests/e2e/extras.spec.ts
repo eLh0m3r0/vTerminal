@@ -123,7 +123,8 @@ test('the initial renderer chunk stays small and free of the lazily loaded libra
   const source = readFileSync(join(assets, entry), 'utf8');
   const kb = statSync(join(assets, entry)).size / 1024;
   console.log(`bundle: initial renderer JS ${Math.round(kb)} kB`);
-  expect(kb).toBeLessThan(480);
+  // 480 until saved commands (SPEC §4.2) needed their schema and dynamic commands at boot.
+  expect(kb).toBeLessThan(484);
   // The terminal engine (xterm.js) is a chunk of its own that index.html preloads beside the
   // entry: fetched and compiled in parallel, not after the entry has run.
   const html = readFileSync(join(renderer, 'index.html'), 'utf8');

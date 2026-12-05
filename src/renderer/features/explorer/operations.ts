@@ -16,11 +16,19 @@ import type { TransferItemResult, TransferKind, TransferResult } from '@shared/e
 import { bridge, call, IpcCallError } from '../../ipc';
 import { t } from '../../i18n';
 import { pushToast, requestItemFocus } from '../../store/ui';
-import { addTab, createTab, flushState, newId, replaceItemProps } from '../../store/workspace';
+import {
+  activeWorkspace,
+  addTab,
+  createTab,
+  flushState,
+  newId,
+  replaceItemProps,
+} from '../../store/workspace';
 import { notifyFileEvent } from '../../workbench/fileEvents';
 import { openFile } from '../../workbench/open';
 import { logWarning } from '../../workbench/report';
 import { loadDir, refreshAll, reveal } from './model';
+import { withFileAccess } from './terminalFolder';
 import {
   select,
   setClipboard,
@@ -539,20 +547,36 @@ export function copyPaths(workspaceId: string, paths: readonly string[], relativ
 // ------------------------------------------------------------------------------------------
 // Opening
 // ------------------------------------------------------------------------------------------
+/**
+ * Runs `open` for files of the active explorer; a terminal-only workspace's files are granted
+ * first (they open in a workspace with a folder, see ./terminalFolder).
+ */
+export function openingFiles(paths: readonly string[], open: () => void): void {
+  const workspace = activeWorkspace();
+  if (!workspace) return;
+  withFileAccess(workspace.id, paths, open, (error) => {
+    fail('explorer.actions.open', error);
+  });
+}
+
 /** Opens a file pinned (a preview item showing it is turned into a normal one). */
 export function openPinned(path: string, toSide = false): void {
-  const id = openFile({ path, preview: false, toSide });
-  if (id === null) return;
-  requestItemFocus(id);
-  replaceItemProps(id, (item) =>
-    item.type === 'editor' && item.props.preview
-      ? { ...item, props: { ...item.props, preview: false } }
-      : item,
-  );
+  openingFiles([path], () => {
+    const id = openFile({ path, preview: false, toSide });
+    if (id === null) return;
+    requestItemFocus(id);
+    replaceItemProps(id, (item) =>
+      item.type === 'editor' && item.props.preview
+        ? { ...item, props: { ...item.props, preview: false } }
+        : item,
+    );
+  });
 }
 
 export function openPreview(path: string): void {
-  openFile({ path, preview: true });
+  openingFiles([path], () => {
+    openFile({ path, preview: true });
+  });
 }
 
 export function openDefault(workspaceId: string, path: string): void {
