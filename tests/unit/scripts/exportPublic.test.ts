@@ -173,8 +173,31 @@ describe('leak gate', () => {
       [join('sk-', 'ant-', 'api03-', 'x'.repeat(20)), 'Anthropic key'],
       [join('AK', 'IA', 'ABCDEFGHIJKLMNOP'), 'AWS access key'],
       [join('xo', 'xb-', '1234567890-abc'), 'Slack token'],
+      [join('VTERM_SIGNING_', 'P12_PASSWORD=', 'aB3dE6gH9jK2mN5p'), 'signing secret value'],
+      [join('VTERM_SIGNING_', 'P12_BASE64: "', 'MIIKpAIBAzCCCm4GCSqGSIb3'), 'signing secret value'],
     ];
     for (const [line, rule] of cases) expect(rulesOf('src/a.ts', line), line).toEqual([rule]);
+    // Reading the secret is fine.
+    const read = join('VTERM_SIGNING_', 'P12_BASE64: ${{ secrets.VTERM_SIGNING_P12_BASE64 }}');
+    expect(rulesOf('.github/workflows/release.yml', read)).toEqual([]);
+  });
+
+  it('refuses certificate and key files whatever they contain', () => {
+    const files = [
+      'vterminal-codesign.p12',
+      'build/signing/identity.pfx',
+      'scripts/signing/key.pem',
+      'x/y/api.p8',
+      'a.key',
+      'cert.cer',
+      'login.keychain-db',
+    ].map((path) => ({ path, binary: true, text: '\x30\x82' }));
+    expect(gate(files).map((hit) => [hit.path, hit.rule])).toEqual(
+      files.map((file) => [file.path, 'key material file']),
+    );
+    expect(
+      gate([{ path: 'scripts/signing/import-certificate.sh', binary: false, text: 'ok\n' }]),
+    ).toEqual([]);
   });
 
   it('matches denied words by hash, case-insensitively and inside camelCase words', () => {

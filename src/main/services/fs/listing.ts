@@ -1,11 +1,18 @@
 /**
- * Directory listings for the explorer through a Host's fs: one readdir plus one (l)stat per
- * entry, symlinks resolved (target text, type, broken, cycle, outside-the-root).
+ * Directory listings for the explorer through a Host's fs: one readdir, the dates the sort order
+ * needs, symlinks resolved (target text, type, broken, cycle, outside-the-root).
  */
 import { HostError, type DirEntry, type FileStat, type HostFs } from '@shared/host/types';
 import { isSymlinkCycle } from '@shared/explorer/names';
 import { isSameOrInside, isWorkInProgressName, join } from '@shared/explorer/paths';
-import type { DirListing, EntryKind, ExplorerEntry, SymlinkInfo } from '@shared/explorer/types';
+import { knownDate } from '@shared/explorer/dates';
+import type {
+  DirListing,
+  EntryKind,
+  ExplorerEntry,
+  ListingDates,
+  SymlinkInfo,
+} from '@shared/explorer/types';
 
 export interface Roots {
   /** The workspace root as opened (logical). */
@@ -57,22 +64,39 @@ async function symlinkEntry(
   }
 }
 
+/**
+ * Date Added as the volume keeps it, else (exFAT, most network volumes) when the item itself was
+ * created, else modified. Undefined when none of them is known.
+ */
+async function addedDate(
+  fs: HostFs,
+  path: string,
+  recorded: number | undefined,
+): Promise<number | undefined> {
+  if (knownDate(recorded)) return recorded;
+  const stat = await fs.lstat(path);
+  return [stat.birthtimeMs, stat.mtimeMs].find(knownDate);
+}
+
 async function entryFor(
   fs: HostFs,
   dir: string,
   dirent: DirEntry,
   parentReal: string,
   roots: Roots,
-  details: boolean,
+  dates: ListingDates,
+  added: ReadonlyMap<string, number> | null,
 ): Promise<ExplorerEntry | null> {
   const path = join(dir, dirent.name);
   try {
+    const addedMs = added ? await addedDate(fs, path, added.get(dirent.name)) : undefined;
+    const date = addedMs === undefined ? {} : { addedMs };
     if (dirent.type === 'symlink')
-      return await symlinkEntry(fs, path, dirent.name, parentReal, roots);
-    if (!details) {
+      return { ...(await symlinkEntry(fs, path, dirent.name, parentReal, roots)), ...date };
+    if (dates !== 'modified') {
       const kind: EntryKind =
         dirent.type === 'directory' ? 'directory' : dirent.type === 'file' ? 'file' : 'other';
-      return { name: dirent.name, path, kind, size: 0, mtimeMs: 0 };
+      return { name: dirent.name, path, kind, size: 0, mtimeMs: 0, ...date };
     }
     const stat = await fs.lstat(path);
     return { name: dirent.name, path, kind: kindOf(stat), size: stat.size, mtimeMs: stat.mtimeMs };
@@ -84,25 +108,30 @@ async function entryFor(
 }
 
 /**
- * `details` adds size and modification time of every entry (one lstat each); without it only
- * symlinks are stat'ed, which keeps 10 000-entry folders fast.
+ * `dates`: `modified` adds size and modification time of every entry (one lstat each), `added`
+ * when it was added to the folder (one pass over the folder; an lstat only for entries without
+ * that date). With `none` only symlinks are stat'ed. A host that has no added dates answers
+ * `added` with modification dates; the listing says which ones it carries.
  */
 export async function listDirectory(
   fs: HostFs,
   path: string,
   roots: Roots,
-  details = true,
+  wanted: ListingDates = 'modified',
 ): Promise<DirListing> {
-  const [dirents, parentReal, own] = await Promise.all([
+  const dates = wanted === 'added' && !fs.addedTimes ? 'modified' : wanted;
+  const [dirents, parentReal, own, added] = await Promise.all([
     fs.readdir(path),
     fs.realpath(path),
     fs.stat(path),
+    dates === 'added' && fs.addedTimes ? fs.addedTimes(path) : null,
   ]);
   const entries = await Promise.all(
-    dirents.map((dirent) => entryFor(fs, path, dirent, parentReal, roots, details)),
+    dirents.map((dirent) => entryFor(fs, path, dirent, parentReal, roots, dates, added)),
   );
   return {
     path,
+    dates,
     // Work-in-progress siblings of a save or Replace are never shown.
     entries: entries.filter(
       (entry): entry is ExplorerEntry => entry !== null && !isWorkInProgressName(entry.name),

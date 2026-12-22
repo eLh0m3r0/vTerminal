@@ -80,3 +80,39 @@ export function terminalTitle(
   if (recovered) return `${remote ? 'ssh' : (shell ?? recovered.program)} — ${folder}`;
   return folder;
 }
+
+type Infos = Readonly<Record<string, SessionInfo>>;
+type Views = Readonly<Record<string, AgentView>>;
+
+const ordinalCache = new WeakMap<
+  readonly Tab[],
+  { t: Translate; infos: Infos; views: Views; ordinals: ReadonlyMap<string, number> }
+>();
+
+/**
+ * For every tab titled by its terminal: which of the tabs with that title it is, from 1. Kept
+ * until anything it depends on changes, so all tabs of a workspace share one pass.
+ */
+export function titleOrdinals(
+  t: Translate,
+  tabs: readonly Tab[],
+  infos: Infos,
+  views: Views,
+): ReadonlyMap<string, number> {
+  const cached = ordinalCache.get(tabs);
+  if (cached?.t === t && cached.infos === infos && cached.views === views) return cached.ordinals;
+  const counts = new Map<string, number>();
+  const ordinals = new Map<string, number>();
+  for (const tab of tabs) {
+    if (tab.title) continue;
+    const item = primaryItem(tab);
+    if (item?.type !== 'terminal') continue;
+    const id = item.props.sessionId;
+    const title = terminalTitle(t, item, infos[id], views[id]);
+    const ordinal = (counts.get(title) ?? 0) + 1;
+    counts.set(title, ordinal);
+    ordinals.set(tab.id, ordinal);
+  }
+  ordinalCache.set(tabs, { t, infos, views, ordinals });
+  return ordinals;
+}

@@ -12,6 +12,8 @@ export interface MenuContext {
   readonly runCommand: (commandId: string) => void;
   readonly setSetting: (key: 'appearance.colorScheme' | 'language', value: string) => void;
   readonly commands?: readonly CommandDescriptor[];
+  /** Commands left out of the menu for now ("Check for Updates…" vs "Restart to Update"). */
+  readonly hiddenCommands?: ReadonlySet<string>;
 }
 
 const separator: MenuItemConstructorOptions = { type: 'separator' };
@@ -51,7 +53,8 @@ function sectionItems(
     (command) =>
       command.menu?.section === section &&
       groupFilter(command.menu.group) &&
-      (!command.devOnly || !ctx.isPackaged),
+      (!command.devOnly || !ctx.isPackaged) &&
+      !ctx.hiddenCommands?.has(command.id),
   );
   const groups = [...new Set(commands.map((command) => command.menu?.group ?? 0))].sort(
     (a, b) => a - b,

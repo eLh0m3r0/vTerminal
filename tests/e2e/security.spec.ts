@@ -67,6 +67,7 @@ test('renderers are sandboxed, have no Node and see only the narrow bridge', asy
         'ssh',
         'state',
         'system',
+        'updates',
         'usage',
         'workspaces',
       ],

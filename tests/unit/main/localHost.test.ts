@@ -337,6 +337,7 @@ describe('LocalHost spawnTerminal', () => {
       openWithDefaultApp: true,
       watch: true,
       localPaths: true,
+      addedDates: true,
     });
   });
 });

@@ -10,15 +10,18 @@ export const LOCAL_CAPABILITIES: HostCapabilities = {
   openWithDefaultApp: true,
   watch: true,
   localPaths: true,
+  addedDates: true,
 };
 
-/** Remote (SSH) hosts: permanent delete only (always confirm), no watcher, no local paths. */
+/** Remote (SSH) hosts: permanent delete only (always confirm), no watcher, no local paths,
+ * no Date Added. */
 export const REMOTE_CAPABILITIES: HostCapabilities = {
   trash: false,
   revealInFinder: false,
   openWithDefaultApp: false,
   watch: false,
   localPaths: false,
+  addedDates: false,
 };
 
 /** By host or workspace kind: a terminal-only workspace runs on this Mac. */

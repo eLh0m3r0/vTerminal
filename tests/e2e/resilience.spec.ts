@@ -175,41 +175,62 @@ test('a throwing overlay shows a notice, closes, and is tried again when reopene
   }
 });
 
-test('Reload Window with a transfer running asks first; stopping it leaves nothing half-done (round 3, N21)', async () => {
-  const vt = await launchExplorer({ 'a.txt': 'new', 'sub/a.txt': 'old' });
-  try {
-    const { app, page, project } = vt;
-    // The conflict sheet of the paste stays open (the transfer keeps running); the reload
-    // question is answered with `__vtReloadAnswer`.
-    await app.evaluate(({ dialog }) => {
-      const state = globalThis as {
-        __vtDialogCalls?: unknown[];
-        __vtReloadAnswer?: number;
-        __vtConflict?: (answer: { response: number; checkboxChecked: boolean }) => void;
-      };
-      state.__vtDialogCalls = [];
-      (
-        dialog as unknown as { showMessageBox: (...args: unknown[]) => Promise<unknown> }
-      ).showMessageBox = (...args: unknown[]) => {
-        const options = args[args.length - 1] as { message?: string };
-        state.__vtDialogCalls?.push(options);
-        if (options.message?.includes('already exists'))
-          return new Promise((resolve) => {
-            state.__vtConflict = resolve;
-          });
-        return Promise.resolve({ response: state.__vtReloadAnswer ?? 1, checkboxChecked: false });
-      };
-    });
-    const answerReload = (value: number): Promise<void> =>
+interface TransferDialogs {
+  /** The answer to the question about running transfers: 0 stops them, 1 keeps them. */
+  readonly answer: (value: number) => Promise<void>;
+  readonly messages: () => Promise<string[]>;
+  /** Answers the conflict sheet that stayed open with "Replace". */
+  readonly replaceLate: () => Promise<void>;
+}
+
+/** The conflict sheet of a paste stays open: the transfer keeps running until it is stopped. */
+async function holdTransfer(app: ElectronApplication): Promise<TransferDialogs> {
+  await app.evaluate(({ dialog }) => {
+    const state = globalThis as {
+      __vtDialogCalls?: unknown[];
+      __vtStopAnswer?: number;
+      __vtConflict?: (answer: { response: number; checkboxChecked: boolean }) => void;
+    };
+    state.__vtDialogCalls = [];
+    (
+      dialog as unknown as { showMessageBox: (...args: unknown[]) => Promise<unknown> }
+    ).showMessageBox = (...args: unknown[]) => {
+      const options = args[args.length - 1] as { message?: string };
+      state.__vtDialogCalls?.push(options);
+      if (options.message?.includes('already exists'))
+        return new Promise((resolve) => {
+          state.__vtConflict = resolve;
+        });
+      return Promise.resolve({ response: state.__vtStopAnswer ?? 1, checkboxChecked: false });
+    };
+  });
+  return {
+    answer: (value) =>
       app.evaluate((_electron, answer) => {
-        (globalThis as { __vtReloadAnswer?: number }).__vtReloadAnswer = answer;
-      }, value);
-    const messages = async (): Promise<string[]> =>
+        (globalThis as { __vtStopAnswer?: number }).__vtStopAnswer = answer;
+      }, value),
+    messages: () =>
       app.evaluate(() =>
         ((globalThis as { __vtDialogCalls?: { message?: string }[] }).__vtDialogCalls ?? []).map(
           (call) => call.message ?? '',
         ),
-      );
+      ),
+    replaceLate: () =>
+      app.evaluate(() => {
+        (
+          globalThis as {
+            __vtConflict?: (answer: { response: number; checkboxChecked: boolean }) => void;
+          }
+        ).__vtConflict?.({ response: 0, checkboxChecked: false });
+      }),
+  };
+}
+
+test('Reload Window with a transfer running asks first; stopping it leaves nothing half-done (round 3, N21)', async () => {
+  const vt = await launchExplorer({ 'a.txt': 'new', 'sub/a.txt': 'old' });
+  try {
+    const { app, page, project } = vt;
+    const { answer, messages, replaceLate } = await holdTransfer(app);
     await row(page, join(project, 'a.txt')).click();
     await page.keyboard.press('Meta+C');
     await row(page, join(project, 'sub')).click();
@@ -220,7 +241,7 @@ test('Reload Window with a transfer running asks first; stopping it leaves nothi
     await page.evaluate(() => {
       (window as { __vtMarker?: number }).__vtMarker = 1;
     });
-    await answerReload(1);
+    await answer(1);
     await menuCommand(app, 'view.reloadWindow');
     await expect.poll(messages).toContain('1 file transfer is still running.');
     await page.waitForTimeout(500);
@@ -228,7 +249,7 @@ test('Reload Window with a transfer running asks first; stopping it leaves nothi
 
     // Stop and Reload: the page reloads and the transfer is stopped — even a late "Replace"
     // changes nothing.
-    await answerReload(0);
+    await answer(0);
     await menuCommand(app, 'view.reloadWindow');
     // (While the page navigates, evaluating in it fails: that counts as "not yet".)
     await expect
@@ -237,16 +258,47 @@ test('Reload Window with a transfer running asks first; stopping it leaves nothi
       )
       .toBeUndefined();
     await expect(page.locator('.app [data-terminal]')).toBeVisible({ timeout: 20_000 });
-    await app.evaluate(() => {
-      (
-        globalThis as {
-          __vtConflict?: (answer: { response: number; checkboxChecked: boolean }) => void;
-        }
-      ).__vtConflict?.({ response: 0, checkboxChecked: false });
-    });
+    await replaceLate();
     await page.waitForTimeout(500);
     expect(readFileSync(join(project, 'sub', 'a.txt'), 'utf8')).toBe('old');
     expect(readdirSync(join(project, 'sub'))).toEqual(['a.txt']);
+  } finally {
+    await vt.dispose();
+  }
+});
+
+test('quitting with a transfer running asks like Reload Window does', async () => {
+  const vt = await launchExplorer({ 'a.txt': 'new', 'sub/a.txt': 'old' });
+  try {
+    const { app, page, project } = vt;
+    const { answer, messages } = await holdTransfer(app);
+    await row(page, join(project, 'a.txt')).click();
+    await page.keyboard.press('Meta+C');
+    await row(page, join(project, 'sub')).click();
+    await page.keyboard.press('Meta+V');
+    await expect.poll(messages).toEqual([expect.stringContaining('already exists')]);
+    const quit = (): Promise<void> =>
+      app.evaluate(({ app: electronApp }) => {
+        setImmediate(() => {
+          electronApp.quit();
+        });
+      });
+
+    // Keep transferring: the app stays.
+    await answer(1);
+    await quit();
+    await expect.poll(messages).toContain('1 file transfer is still running.');
+    await page.waitForTimeout(500);
+    await expect(row(page, join(project, 'sub'))).toBeVisible();
+
+    // Stop and Quit: it ends, and the interrupted transfer left nothing behind.
+    await answer(0);
+    const closed = app.waitForEvent('close', { timeout: 20_000 });
+    await quit();
+    await closed;
+    expect(readFileSync(join(project, 'sub', 'a.txt'), 'utf8')).toBe('old');
+    expect(readdirSync(join(project, 'sub'))).toEqual(['a.txt']);
+    expect(readFileSync(join(project, 'a.txt'), 'utf8')).toBe('new');
   } finally {
     await vt.dispose();
   }

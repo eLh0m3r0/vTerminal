@@ -64,6 +64,7 @@ export default {
     files: 'Files',
     git: 'Git',
     connection: 'Connection',
+    updates: 'Updates',
     other: 'Other',
   },
   keys: {
@@ -79,6 +80,12 @@ export default {
       },
     },
     statusBar: { visible: { label: 'Show the status bar' } },
+    updates: {
+      automatic: {
+        label: 'Update automatically',
+        hint: 'Checks GitHub Releases at start and every four hours, downloads a new version in the background and installs it when you quit. These checks are the only network requests vTerminal makes itself.',
+      },
+    },
     appearance: {
       colorScheme: {
         label: 'Appearance',
@@ -325,7 +332,7 @@ export default {
       gitDecorations: { label: 'Show Git status' },
       sort: {
         label: 'Sort by',
-        options: { name: 'Name', type: 'Type', modified: 'Date modified' },
+        options: { name: 'Name', type: 'Type', modified: 'Date modified', added: 'Date added' },
       },
       followTerminalCwd: {
         label: 'Follow the terminal’s folder',
@@ -452,6 +459,24 @@ export default {
       savedCommands: 'Saved Commands',
     },
   },
+  updatesPanel: {
+    version: 'Installed version: {version}',
+    idle: 'Not checked yet.',
+    checking: 'Checking for updates…',
+    upToDate: 'vTerminal is up to date.',
+    downloading: 'Downloading vTerminal {version}…',
+    downloadingPercent: 'Downloading vTerminal {version}… {percent} %',
+    ready: 'vTerminal {version} is ready. It installs when you quit.',
+    failed: 'The last check failed: {message}',
+    development: 'Updates are only available in the installed vTerminal.',
+    unsigned:
+      'This build cannot update itself (it is not signed with the release certificate). Download new versions from GitHub Releases.',
+    lastCheck: 'Last checked: {time}',
+    check: 'Check Now',
+    restart: 'Restart to Update',
+    sessions:
+      'Restarting keeps your terminals running. Afterwards vTerminal may offer to restart its session service: Not Now keeps the programs in them running.',
+  },
   claudeBridge: {
     toggle: 'Show Claude Code limits (%)',
     explain:
@@ -480,7 +505,7 @@ export default {
   },
   privacy: {
     statement:
-      'vTerminal makes no network requests of its own. No telemetry, no analytics, no crash reports, no update checks, no remote fonts. Programs you run in a terminal (ssh, git, agents) connect wherever they connect — that is up to them.',
+      'vTerminal makes no network requests of its own except the update check (General › Updates; it can be turned off), which only asks GitHub for a newer release. No telemetry, no analytics, no crash reports, no remote fonts. Programs you run in a terminal (ssh, git, agents) connect wherever they connect — that is up to them.',
     enforced:
       'This is enforced, not just promised: every request that is not the app’s own content is cancelled, and an automated test checks that a whole session opens no connection.',
     memoryTitle: 'Memory in use',

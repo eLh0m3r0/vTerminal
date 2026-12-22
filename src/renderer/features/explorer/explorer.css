@@ -185,6 +185,23 @@
   min-height: 100%;
 }
 
+/* A date group's header: as tall as a row (the virtual list counts in rows), not a row itself. */
+.explorer-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-end;
+  height: var(--explorer-row-height);
+  padding: 0 var(--space-3) var(--space-1) var(--space-5);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  contain: layout style;
+}
+
 .explorer-row {
   position: absolute;
   top: 0;

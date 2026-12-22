@@ -5,7 +5,7 @@ import type { ItemViewProps } from '../../items/registry';
 import { useSettings } from '../../store/settings';
 import { useUi } from '../../store/ui';
 import { closeItem } from '../../workbench/actions';
-import { RemoteExitOverlay } from '../ssh/RemoteExitOverlay';
+import { remoteExitChunk } from '../ssh/remoteExitChunk';
 import { ExitOverlay } from './ExitOverlay';
 import { FindBar } from './FindBar';
 import { openMenus } from '../../workbench/contextMenus';
@@ -192,12 +192,13 @@ function LiveTerminalView({
         />
       )}
       {view.phase === 'live' && view.exit && workspace.sshHost !== undefined && (
-        <RemoteExitOverlay
+        <remoteExitChunk.Component
           key={`${view.exit.code ?? ''}:${view.exit.signal ?? ''}`}
           sessionId={item.props.sessionId}
           host={workspace.sshHost}
           exit={view.exit}
           reason={controller.lastOutputLine()}
+          savedCommand={item.props.savedCommand !== undefined}
           onReconnect={restart}
           onClose={() => {
             void closeItem(item.id, true);

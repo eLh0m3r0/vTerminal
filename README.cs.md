@@ -2,7 +2,7 @@
 
 **Terminálové pracovní prostředí pro macOS, ve kterém vedle sebe běží spousta projektů i AI
 agentů pro programování — relace přežijí zavření okna a aplikace sama nenavazuje žádná síťová
-spojení.**
+spojení kromě kontroly aktualizací, kterou lze vypnout.**
 
 [![CI](https://github.com/eLh0m3r0/vTerminal/actions/workflows/ci.yml/badge.svg)](https://github.com/eLh0m3r0/vTerminal/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/eLh0m3r0/vTerminal)](https://github.com/eLh0m3r0/vTerminal/releases/latest)
@@ -21,8 +21,9 @@ ve striktním TypeScriptu a otestovaný od začátku do konce.
 
 ## Proč
 
-- **Soukromí už z principu.** vTerminal sám neposílá žádné požadavky a neotevírá žádná spojení:
-  žádná telemetrie, kontrola aktualizací, hlášení pádů, písma z internetu ani CDN. Síťové služby
+- **Soukromí už z principu.** Jediné požadavky, které vTerminal sám posílá, jsou kontroly
+  aktualizací, které se ptají GitHub Releases na novější verzi (Nastavení › Obecné › Aktualizace;
+  lze je vypnout): žádná telemetrie, hlášení pádů, písma z internetu ani CDN. Síťové služby
   Chromia na pozadí a aktualizace jeho komponent jsou vypnuté, každý požadavek rendereru mimo
   vlastní protokol aplikace se zruší, CSP začíná na `default-src 'none'` a každá žádost
   o oprávnění se zamítne. End-to-end test projde celou relaci se zapnutým síťovým logem Chromia
@@ -91,9 +92,9 @@ macOS 14 nebo novější). U každé verze je uvedený i SHA-256 archivu; ověř
 `shasum -a 256 vTerminal-*-mac-arm64.zip`.
 
 1. Archiv rozbalte a `vTerminal.app` přesuňte do `/Applications` (Aplikace).
-2. Otevřete ji. Sestavení je podepsané jen ad hoc a **není notarizované** (nestojí za ním Apple
-   Developer ID), takže macOS první spuštění odmítne. Varování zavřete, aniž byste aplikaci
-   přesunuli do koše.
+2. Otevřete ji. Sestavení je podepsané vlastním certifikátem vTerminalu, ale **není
+   notarizované** (nestojí za ním Apple Developer ID), takže macOS první spuštění odmítne.
+   Varování zavřete, aniž byste aplikaci přesunuli do koše.
 3. Otevřete **Nastavení systému › Soukromí a zabezpečení**, sjeďte dolů ke zprávě o vTerminalu,
    klikněte na **Přesto otevřít** a v následujícím varování zvolte **Otevřít** (macOS se může
    zeptat na heslo). Od té chvíle se vTerminal otevírá jako každá jiná aplikace.
@@ -108,11 +109,21 @@ xattr -dr com.apple.quarantine /Applications/vTerminal.app
 Obojí dělejte jen u stažené kopie, které věříte — například takové, jejíž kontrolní součet
 odpovídá údaji u verze.
 
-<!-- install:end -->
+### Aktualizace
 
-Aktualizace: ukončete vTerminal a aplikaci nahraďte. Terminály mezitím běží dál; pokud ještě
-běží služba relací staré verze, nová verze nabídne její restart (terminály se pak vrátí ze svých
-snímků), nebo ji zatím ponechá.
+vTerminal se aktualizuje sám: při spuštění a pak každé čtyři hodiny se podívá do GitHub
+Releases, novou verzi stáhne na pozadí a nainstaluje ji, až aplikaci ukončíte — nebo hned tlačítkem
+**Restartovat a aktualizovat** v oznámení, v nabídce vTerminal nebo v Nastavení › Obecné ›
+Aktualizace (tam je i **Vyhledat aktualizace…** a přepínač, který automatické aktualizace vypne).
+Terminály restart přečkají; když nová verze najde ještě běžící službu relací staré verze, nabídne
+její restart — **Teď ne** nechá programy v terminálech běžet. Aktualizace se nainstaluje, jen
+když je podepsaná stejným certifikátem jako aplikace.
+
+**Přechod z verze 0.2.0 a starších:** ty byly podepsané jen ad hoc a samy se aktualizovat neumí.
+Novou verzi jednou nainstalujte ručně podle postupu výše (ukončete vTerminal a aplikaci nahraďte);
+dál už se aktualizace instalují samy.
+
+<!-- install:end -->
 
 ## Klávesové zkratky
 
@@ -359,8 +370,8 @@ Služba se sama ukončí 30 s poté, co zmizí poslední relace i poslední klie
   dostanou celé vaše prostředí.
 - **Pojistky Electronu a podpis**: `runAsNode`, `NODE_OPTIONS` i inspektor Node jsou ve vydaném
   sestavení vypnuté; ověřování integrity ASAR je zapnuté; hardened runtime se dvěma oprávněními
-  (JIT a načtení nativních modulů podepsaných ad hoc). Aplikace se odmítne spustit s přepínači,
-  které vypínají sandbox Chromia.
+  (JIT a načtení nativních modulů podepsaných bez Apple Team ID). Aplikace se odmítne spustit
+  s přepínači, které vypínají sandbox Chromia.
 - **Volání gitu z aplikace** (větev, stav, verze souboru v `HEAD`) nikdy nespustí program, který
   si vybral repozitář: žádné hooky, fsmonitor, filtry, rekurze do submodulů, dodatečné stahování
   ani síťové přenosy.
@@ -462,9 +473,10 @@ jednou ověřuje nový podpis.
 
 ## Známá omezení
 
-- **Bez notarizace.** Vydání jsou podepsaná ad hoc bez Apple Developer ID, takže Gatekeeper
-  potřebuje jednorázové schválení popsané v části [Stažení](#stažení). Oprávnění macOS jsou
-  vázaná na podpis, takže se na ně macOS po instalaci nového sestavení ptá znovu.
+- **Bez notarizace.** Vydání jsou podepsaná vlastním certifikátem vTerminalu (self-signed), ne
+  Apple Developer ID, takže Gatekeeper potřebuje jednorázové schválení popsané v části
+  [Stažení](#stažení). Oprávnění macOS jsou vázaná na podpis, takže se na ně macOS po aktualizaci
+  může zeptat znovu.
 - Jen macOS na Apple Silicon; žádná sestavení pro Windows, Linux ani Intel.
 - SSH: vzdálené složky se neaktualizují živě (SFTP změny nehlásí; obnoví se při návratu do okna,
   po operacích vTerminalu a tlačítkem Obnovit); vzdálené shelly nemají integraci; mazání na

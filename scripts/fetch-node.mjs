@@ -2,8 +2,9 @@
 // version *and* SHA-256 (the hash below was taken from nodejs.org's SHASUMS256.txt; the
 // download is checked against it, and against the live SHASUMS256.txt when that is reachable).
 // Downloaded once into node_modules/.cache, then `bin/node` (stripped of local symbols) and the
-// licence are staged into out/runtime/ for electron-builder, which signs the binary ad-hoc with
-// the hardened runtime like every other executable of the app.
+// licence are staged into out/runtime/ for electron-builder, which signs the binary (ad-hoc, or
+// with the release certificate: scripts/signing) with the hardened runtime like every other
+// executable of the app.
 //
 // Usage: node scripts/fetch-node.mjs   (called by scripts/package.mjs)
 import { createHash } from 'node:crypto';

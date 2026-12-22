@@ -49,9 +49,16 @@ import {
   type TerminalEnvOptions,
 } from '@shared/terminal/env';
 import { shellLaunch } from '@shared/terminal/shell';
-import { copyMetadata, exclusiveRename, quarantine } from './fileMetadata';
+import { addedTimes, copyMetadata, exclusiveRename, quarantine } from './fileMetadata';
 import { saveFile, type FileMetadata } from './localSave';
-import { copyTree, replaceEntry, type FileSink, type TreeEndpoint } from './treeCopy';
+import {
+  copyTree,
+  removeCopied,
+  replaceEntry,
+  type FileSink,
+  type ScannedEntry,
+  type TreeEndpoint,
+} from './treeCopy';
 
 /** Starts sessions in the daemon; implemented by the session service. */
 export interface TerminalLauncher {
@@ -123,6 +130,7 @@ function toFileStat(stats: Stats): FileStat {
     mode: stats.mode & 0o7777,
     device: stats.dev,
     inode: stats.ino,
+    birthtimeMs: stats.birthtimeMs,
   };
 }
 
@@ -269,7 +277,8 @@ export const localEndpoint: TreeEndpoint = {
     const handle = await guard(path, () => open(path, 'wx', mode));
     const sink: FileSink = {
       write: async (chunk) => {
-        await guard(path, () => handle.write(chunk));
+        // writeFile, not write: a nearly full disk takes only a part, which is not an error.
+        await guard(path, () => handle.writeFile(chunk));
       },
       close: async () => {
         await guard(path, () => handle.close());
@@ -287,7 +296,11 @@ export const localEndpoint: TreeEndpoint = {
   },
 };
 
-async function localCopy(from: string, to: string, options: CopyOptions): Promise<void> {
+async function localCopy(
+  from: string,
+  to: string,
+  options: CopyOptions,
+): Promise<readonly ScannedEntry[]> {
   requireAbsolute(from);
   requireAbsolute(to);
   // Lexical checks cannot see links: a folder must not be copied into itself via a symlinked path.
@@ -298,7 +311,14 @@ async function localCopy(from: string, to: string, options: CopyOptions): Promis
   if (realParent === realFrom || realParent.startsWith(`${realFrom}/`)) {
     throw new HostError('invalid-argument', `cannot copy ${from} into itself`, to);
   }
-  await copyTree(localEndpoint, from, localEndpoint, to, options);
+  return copyTree(localEndpoint, from, localEndpoint, to, options);
+}
+
+/** A move to another volume: the source goes only once its copy is complete and in place. */
+async function moveByCopy(from: string, to: string, options: CopyOptions): Promise<void> {
+  const copied = await localCopy(from, to, options);
+  if (!(await removeCopied(localEndpoint, from, copied)))
+    throw new HostError('source-changed', `${from} changed while it was moved; kept`, from);
 }
 
 class LocalFs implements HostFs {
@@ -337,6 +357,11 @@ class LocalFs implements HostFs {
         }),
       );
     });
+  }
+
+  async addedTimes(path: string): Promise<ReadonlyMap<string, number>> {
+    requireAbsolute(path);
+    return guard(path, () => addedTimes(path));
   }
 
   async readFile(path: string, options: ReadFileOptions = {}): Promise<Uint8Array> {
@@ -410,6 +435,16 @@ class LocalFs implements HostFs {
       // A case-only rename on a case-insensitive volume reports the source itself.
       const sameEntry =
         existing !== null && existing.ino === source.ino && existing.dev === source.dev;
+      const { clearDestination, ...rest } = options;
+      if (existing && !sameEntry && clearDestination) {
+        if ((await stat(dirname(to))).dev !== source.dev) {
+          await moveByCopy(from, to, options);
+          return;
+        }
+        await clearDestination();
+        await renameExclusive(from, to);
+        return;
+      }
       if (existing && !sameEntry) {
         if (!options.overwrite) throw new HostError('exists', `${to} already exists`, to);
         if ((await stat(dirname(to))).dev === source.dev) {
@@ -417,17 +452,14 @@ class LocalFs implements HostFs {
           return;
         }
         // Another volume: the copy replaces `to` once complete, then the source goes.
-        await localCopy(from, to, { ...options, overwrite: true });
-        await removeForcefully(from);
+        await moveByCopy(from, to, { ...rest, overwrite: true });
         return;
       }
       try {
         await renameAny(from, to);
       } catch (error) {
         if (isErrno(error, 'EXDEV')) {
-          // Another volume: copy, then remove the source only once the copy is complete.
-          await localCopy(from, to, options);
-          await removeForcefully(from);
+          await moveByCopy(from, to, rest);
           return;
         }
         throw error;
@@ -462,16 +494,16 @@ class LocalFs implements HostFs {
     await guard(path, () => symlink(target, path));
   }
 
-  copy(from: string, to: string, options: CopyOptions = {}): Promise<void> {
-    return localCopy(from, to, options);
+  async copy(from: string, to: string, options: CopyOptions = {}): Promise<void> {
+    await localCopy(from, to, options);
   }
 
-  importLocal(localPath: string, to: string, options: CopyOptions = {}): Promise<void> {
-    return localCopy(localPath, to, options);
+  async importLocal(localPath: string, to: string, options: CopyOptions = {}): Promise<void> {
+    await localCopy(localPath, to, options);
   }
 
-  exportLocal(from: string, localPath: string, options: CopyOptions = {}): Promise<void> {
-    return localCopy(from, localPath, options);
+  async exportLocal(from: string, localPath: string, options: CopyOptions = {}): Promise<void> {
+    await localCopy(from, localPath, options);
   }
 }
 

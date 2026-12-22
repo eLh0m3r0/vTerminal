@@ -8,6 +8,7 @@ import { WindowBoundary } from './components/Region';
 import { preloadWhenIdle } from './components/deferred';
 import { commandPaletteChunk } from './features/palette/CommandPaletteHost';
 import { quickOpenChunk } from './features/quickopen/QuickOpenHost';
+import { remoteExitChunk } from './features/ssh/remoteExitChunk';
 import { registerCoreCommandHandlers } from './commands/handlers';
 import { installKeyboard } from './commands/registry';
 import { installSsh } from './features/ssh';
@@ -145,7 +146,7 @@ async function boot(): Promise<void> {
     </StrictMode>,
   );
   // Keyboard overlays open without waiting for their chunk.
-  preloadWhenIdle(commandPaletteChunk, quickOpenChunk);
+  preloadWhenIdle(commandPaletteChunk, quickOpenChunk, remoteExitChunk);
 
   // Sessions that no layout references (a crash before the layout was saved, a layout that
   // could not be loaded) would run invisibly; they are shown, never ended behind the user's back.

@@ -159,7 +159,8 @@ export class SnapshotStore {
       await mkdir(this.dir, { recursive: true, mode: 0o700 });
       const handle = await open(temp, 'wx', 0o600);
       try {
-        await handle.write(header);
+        // writeFile (from the current position), not write: a nearly full disk takes only a part.
+        await handle.writeFile(header);
         // Encoded batch by batch: the awaited writes let other sessions run in between.
         let batch: Buffer[] = [];
         let batchBytes = 0;
@@ -168,12 +169,12 @@ export class SnapshotStore {
           batch.push(encoded);
           batchBytes += encoded.byteLength;
           if (batchBytes >= WRITE_BATCH_BYTES) {
-            await handle.write(Buffer.concat(batch));
+            await handle.writeFile(Buffer.concat(batch));
             batch = [];
             batchBytes = 0;
           }
         }
-        if (batchBytes > 0) await handle.write(Buffer.concat(batch));
+        if (batchBytes > 0) await handle.writeFile(Buffer.concat(batch));
         await handle.sync();
       } finally {
         await handle.close();

@@ -1,6 +1,6 @@
 /**
- * electron-builder configuration: unsigned-identity (ad-hoc) arm64 .app, no installer, in two
- * variants that differ in one fuse only:
+ * electron-builder configuration: arm64 .app (and for releases its zip + latest-mac.yml for
+ * electron-updater), no installer, in two variants that differ in one fuse only:
  *
  * - release (`dist/mac-arm64/vTerminal.app`): the app as shipped. Node's `--inspect` arguments
  *   are refused (enableNodeCliInspectArguments off), hardened runtime with the minimal
@@ -16,13 +16,24 @@
  * node-pty is only used there). So the RunAsNode fuse is off: `ELECTRON_RUN_AS_NODE=1 vTerminal`
  * starts the app, never a script. Other native pieces outside the archive: ripgrep, our
  * vtnative addon and the shell integration scripts.
+ *
+ * Signing (scripts/signing/sign.cjs): with vTerminal's self-signed release certificate when
+ * scripts/package.mjs finds it (scripts/signing/identity.mjs), else ad-hoc. Only a release build
+ * signed with that certificate gets `publish` (Resources/app-update.yml): electron-updater's
+ * Squirrel.Mac accepts an update only when it satisfies the running app's designated requirement,
+ * which an ad-hoc signature (tied to one build's hash) never does.
  * @type {import('electron-builder').Configuration}
  */
+const [owner, repo] = 'eLh0m3r0/vTerminal'.split('/');
+
 module.exports = {
   appId: 'dev.vterminal.app',
   productName: 'vTerminal',
   copyright: 'vTerminal',
   directories: { output: 'dist', buildResources: 'build' },
+  // vTerminal-0.3.0-mac-arm64.zip, the name latest-mac.yml and the release notes refer to.
+  artifactName: '${productName}-${version}-mac-${arch}.${ext}',
+  publish: { provider: 'github', owner, repo, releaseType: 'release' },
   files: [
     'out/**',
     'package.json',
@@ -66,7 +77,10 @@ module.exports = {
     target: [{ target: 'dir', arch: ['arm64'] }],
     category: 'public.app-category.developer-tools',
     icon: 'build/icon.icns',
+    // '-' (ad-hoc) as far as electron-builder knows; the custom sign function substitutes the
+    // release certificate when there is one.
     identity: '-',
+    sign: `${__dirname}/scripts/signing/sign.cjs`,
     // Blocks DYLD_* injection and debugger attachment; JIT and library loading as entitled.
     hardenedRuntime: true,
     entitlements: 'build/entitlements.mac.plist',

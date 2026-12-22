@@ -3,10 +3,37 @@
  * filter), flattening of the expanded tree into rows for the virtual list, listing diffs and
  * keyboard helpers. Everything here is unit-tested and independent of React and IPC.
  */
-import type { ExplorerEntry } from './types';
+import { dateGrouper, dateGroupKey, knownDate, type DateGroup } from './dates';
+import type { ExplorerEntry, ListingDates } from './types';
 import { isSameOrInside, rebase } from './paths';
 
-export type SortMode = 'name' | 'type' | 'modified';
+export type SortMode = 'name' | 'type' | 'modified' | 'added';
+
+/**
+ * The order a tree really has: hosts that do not know when an item was added (SSH: SFTP has no
+ * such date) sort by the modification date instead.
+ */
+export function effectiveSort(
+  sort: SortMode,
+  capabilities: { readonly addedDates: boolean },
+): SortMode {
+  return sort === 'added' && !capabilities.addedDates ? 'modified' : sort;
+}
+
+/** The dates a listing needs for a sort order. */
+export function datesFor(sort: SortMode): ListingDates {
+  return sort === 'modified' || sort === 'added' ? sort : 'none';
+}
+
+/**
+ * How one listing is shown while `sort` is wanted. After switching to a date order the folders
+ * are read again; until then each keeps the order its own dates allow, so nothing is ever placed
+ * (or grouped) by a date that was not read.
+ */
+export function listingSort(sort: SortMode, dates: ListingDates | undefined): SortMode {
+  if (datesFor(sort) === 'none') return sort;
+  return dates === undefined || dates === 'none' ? 'name' : dates;
+}
 
 export interface ViewOptions {
   readonly sort: SortMode;
@@ -18,6 +45,8 @@ export interface ViewOptions {
   readonly isIgnored: (path: string) => boolean;
   /** Case-insensitive name filter; empty = none. */
   readonly filter: string;
+  /** Current time (only its local day matters): the date groups are relative to it. */
+  readonly now: number;
 }
 
 export interface ListingState {
@@ -26,6 +55,8 @@ export interface ListingState {
   readonly error?: string;
   /** Volume of the folder (local hosts). */
   readonly device?: number;
+  /** Dates the entries carry (absent = none). */
+  readonly dates?: ListingDates;
 }
 
 export type TreeRow =
@@ -43,7 +74,9 @@ export type TreeRow =
       readonly depth: number;
       readonly status: 'loading' | 'error';
       readonly message?: string;
-    };
+    }
+  /** Header of a date group (root level, sorted by a date); never selected or acted on. */
+  | { readonly kind: 'group'; readonly group: DateGroup };
 
 export function isExpandable(entry: ExplorerEntry): boolean {
   return entry.kind === 'directory' && entry.link?.state !== 'cycle';
@@ -56,14 +89,29 @@ function extensionOf(name: string): string {
   return index <= 0 ? '' : name.slice(index + 1).toLowerCase();
 }
 
+/** The date an order goes by, if it goes by one. */
+function dateOf(entry: ExplorerEntry, sort: SortMode): number | undefined {
+  return sort === 'added' ? entry.addedMs : sort === 'modified' ? entry.mtimeMs : undefined;
+}
+
+/**
+ * By name and type folders come first; by a date everything is mixed, newest first (like
+ * Finder), entries without a date last.
+ */
 export function compareEntries(a: ExplorerEntry, b: ExplorerEntry, sort: SortMode): number {
-  const aDir = a.kind === 'directory';
-  const bDir = b.kind === 'directory';
-  if (aDir !== bDir) return aDir ? -1 : 1;
-  if (sort === 'modified' && a.mtimeMs !== b.mtimeMs) return b.mtimeMs - a.mtimeMs;
-  if (sort === 'type' && !aDir) {
-    const byExtension = collator.compare(extensionOf(a.name), extensionOf(b.name));
-    if (byExtension !== 0) return byExtension;
+  if (sort === 'modified' || sort === 'added') {
+    const aDate = dateOf(a, sort);
+    const bDate = dateOf(b, sort);
+    const byDate = (knownDate(bDate) ? bDate : 0) - (knownDate(aDate) ? aDate : 0);
+    if (byDate !== 0) return byDate;
+  } else {
+    const aDir = a.kind === 'directory';
+    const bDir = b.kind === 'directory';
+    if (aDir !== bDir) return aDir ? -1 : 1;
+    if (sort === 'type' && !aDir) {
+      const byExtension = collator.compare(extensionOf(a.name), extensionOf(b.name));
+      if (byExtension !== 0) return byExtension;
+    }
   }
   return collator.compare(a.name, b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
@@ -78,15 +126,17 @@ export function isVisible(entry: ExplorerEntry, options: ViewOptions): boolean {
 export function visibleChildren(
   entries: readonly ExplorerEntry[],
   options: ViewOptions,
+  sort = options.sort,
 ): ExplorerEntry[] {
   return entries
     .filter((entry) => isVisible(entry, options))
-    .sort((a, b) => compareEntries(a, b, options.sort));
+    .sort((a, b) => compareEntries(a, b, sort));
 }
 
 /**
  * Flattens the visible tree below `root`. With a filter, only matching entries and the folders
  * leading to them are shown, and those folders are opened (only loaded folders are searched).
+ * Sorted by a date, the entries directly below the root stand under date group headers.
  */
 export function flattenTree(
   root: string,
@@ -100,9 +150,10 @@ export function flattenTree(
   const childrenOf = (dir: string): ExplorerEntry[] | null => {
     const cached = children.get(dir);
     if (cached) return cached;
-    const entries = listings.get(dir)?.entries;
-    if (!entries) return null;
-    const visible = visibleChildren(entries, options);
+    const listing = listings.get(dir);
+    if (!listing?.entries) return null;
+    const sort = listingSort(options.sort, listing.dates);
+    const visible = visibleChildren(listing.entries, options, sort);
     children.set(dir, visible);
     return visible;
   };
@@ -133,11 +184,20 @@ export function flattenTree(
     }
     if (state?.error !== undefined && !filter)
       rows.push({ kind: 'status', parent: dir, depth, status: 'error', message: state.error });
+    const sort = listingSort(options.sort, state?.dates);
+    const groupOf = depth === 0 && datesFor(sort) !== 'none' ? dateGrouper(options.now) : null;
+    let lastGroup: string | null = null;
     for (const entry of entries) {
       const expandable = isExpandable(entry);
       const nested = filter !== '' && expandable && subtreeMatches(entry.path, depth + 1);
       if (filter && !nested && !entry.name.toLowerCase().includes(filter)) continue;
       const open = expandable && (nested || (!filter && expanded.has(entry.path)));
+      if (groupOf) {
+        const group = groupOf(dateOf(entry, sort));
+        const key = dateGroupKey(group);
+        if (key !== lastGroup) rows.push({ kind: 'group', group });
+        lastGroup = key;
+      }
       rows.push({ kind: 'entry', entry, depth, expandable, expanded: open });
       if (open) visit(entry.path, depth + 1);
     }
@@ -153,6 +213,7 @@ function sameEntry(a: ExplorerEntry, b: ExplorerEntry): boolean {
     a.kind === b.kind &&
     a.size === b.size &&
     a.mtimeMs === b.mtimeMs &&
+    a.addedMs === b.addedMs &&
     a.link?.target === b.link?.target &&
     a.link?.state === b.link?.state &&
     a.link?.outside === b.link?.outside
@@ -196,7 +257,9 @@ export function diffListing(
 }
 
 export function rowKey(row: TreeRow): string {
-  return row.kind === 'entry' ? row.entry.path : `${row.parent}\0${row.status}`;
+  if (row.kind === 'entry') return row.entry.path;
+  if (row.kind === 'group') return `\0group:${dateGroupKey(row.group)}`;
+  return `${row.parent}\0${row.status}`;
 }
 
 /** Paths of the entry rows between two paths (inclusive), in display order. */

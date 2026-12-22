@@ -11,7 +11,8 @@ changes, this file changes in the same commit as the code.
 
 ## 1. Goals, in priority order
 
-1. **Trustworthy** — zero network traffic, zero telemetry, no auto-update. Verifiable.
+1. **Trustworthy** — zero telemetry; no network traffic of its own except the update check
+   (§9a), which can be turned off. Verifiable.
 2. **Fast and light** — instant start, no idle CPU, no input lag, bounded memory.
 3. **Excellent UX** — keyboard-first, predictable, polished, nothing half-working.
 4. **Persistent** — terminal sessions survive UI close/crash; layout and scrollback survive reboot.
@@ -19,7 +20,7 @@ changes, this file changes in the same commit as the code.
 6. **Small scope, done precisely** — depth over breadth. No feature ships half-finished.
 
 Non-goals: Windows/Linux, mobile, cloud sync, accounts, plugins, built-in AI/LLM calls,
-auto-update, multi-user, collaboration.
+multi-user, collaboration.
 
 ## 2. Technology decisions
 
@@ -149,12 +150,24 @@ focus-neighbour) with exhaustive unit tests, including property-style tests for 
   - from the tree into the pane area: opens the file with drop zones;
   - from Finder into a terminal: inserts shell-escaped path(s).
   - Name conflicts: dialog with Replace / Keep both / Skip (+ "apply to all").
+  - A move never loses or hides anything: until the item is complete in its new place it stays in the
+    old one, also when vTerminal ends in the middle; what was changed there meanwhile is kept.
+  - Reload Window, quitting and Restart to Update ask first while transfers are running.
   - Long copies show progress and are cancellable; errors are reported per item, never silently.
 - Undo (`⌘Z` when the explorer is focused) for the last move / rename / create / move to Trash
   (Trash undo needs the item's place in the Trash, reported by `NSFileManager` through vtnative).
 - Toggles: hidden files, git-ignored files (dimmed vs hidden), follow active terminal's cwd
-  (reveal + highlight; local workspaces only — remote shells report no cwd, see §7), sort
-  (name/type/modified), filter box.
+  (reveal + highlight; local workspaces only — remote shells report no cwd, see §7), filter box.
+- **Sort** (button in the header, setting `explorer.sort`; owner request 2026-12-22): name, type,
+  date modified, date added. By name and type folders come first. By a date it works like Finder:
+  folders and files together, newest first, the top level under headers Today, Yesterday,
+  Previous 7 Days, Previous 30 Days, then the months of this year, then years (local calendar
+  days; future dates count as Today, unknown ones as No Date, last); opened folders are sorted
+  the same way without headers. Headers are not selectable, the keyboard passes them, a drop on
+  one goes to the root; they move on at midnight. Date added is when the item came into its
+  folder (Finder's Date Added), so an old file just moved in is on top; a volume without it falls
+  back to the creation, then the modification date. SSH hosts have no such date: they sort by
+  date modified and the menu does not offer Date Added.
 - Git decorations (local and, best effort, remote): modified / added / untracked / deleted /
   conflicted / ignored colours and letter badges, propagated to parent folders.
 - For SSH workspaces the same tree works over SFTP (§7). Unsupported actions are hidden, not disabled-and-confusing.
@@ -190,9 +203,12 @@ that a replacement would not keep identical — hard links, other owner — are 
 read-only and immutable/append-only files are refused with a clear message). Dirty dot in title. Encoding: UTF-8 with/without BOM and UTF-16 detected and
 preserved; line endings preserved. External change: clean buffer reloads silently keeping
 scroll/cursor; dirty buffer shows a banner (Reload / Keep mine / Compare). Deleted-on-disk is shown.
+Every save first compares the disk with what the edits are based on and asks (Overwrite / Compare /
+Cancel) when another program changed the file, whether or not a change event arrived.
 Binary files show a placeholder with "Open with default app". Files > 10 MB open read-only after a
 confirmation; > 100 MB are refused with an explanation. Closing a dirty item asks Save / Don't save /
-Cancel. Unsaved buffers survive app restart (hot exit).
+Cancel. Unsaved buffers survive app restart (hot exit); when their workspace no longer exists, a
+sticky notice says so and they come back in the first workspace whose folder has the file.
 
 **Markdown** — views of the file's editor item, switched in place in its pane header (Source /
 Preview / Side by Side; ⇧⌘V Source ⇄ Preview, ⌥⌘V Side by Side; setting "Open Markdown files
@@ -291,8 +307,9 @@ path?, scope? }` (schema `@shared/savedCommands/model`, validated as one key: an
 - **Launch points** — the command palette ("Run: ‹name›", only in scope; plus "Save Command…",
   which opens the editor with the active terminal's selection as the command, and "Manage Saved
   Commands…", both also in the Terminal menu); the new-tab button's menu (a chevron next to `+`
-  when any is offered, or a secondary click on `+`: the commands in scope, Save, Manage); and a
-  shortcut. Each saved command is a command `savedCommands.run.<id>` built from settings in the
+  when any is offered, or a secondary click on `+`: the commands in scope, Save, Manage); the
+  same menu from the Saved Commands button in the action bar (always shown; tooltip with the
+  shortcut of "Manage Saved Commands…" if bound); and a shortcut. Each saved command is a command `savedCommands.run.<id>` built from settings in the
   renderer: its shortcut is stored in `keybindings` like any other, appears in Settings › Keyboard
   Shortcuts (category Saved Commands) with conflict detection, and in the palette. Not in the
   native menu bar.
@@ -317,8 +334,9 @@ path?, scope? }` (schema `@shared/savedCommands/model`, validated as one key: an
 - **Security** — a saved command runs only on an explicit launch by the user (palette, menu,
   shortcut, Run in Settings, Restart of its terminal). The command travels from the renderer to
   main only with the request that creates (or restarts) that session; main drops it when the
-  session comes back from a snapshot after a reboot, re-attaching never runs it, and nothing runs
-  when settings.json changes. No confirmation (it is the user's own configuration).
+  session comes back from a snapshot after a reboot, re-attaching never runs it, automatic
+  reconnect (`ssh.autoReconnect`) never repeats it — its terminal only offers the button — and
+  nothing runs when settings.json changes. No confirmation (it is the user's own configuration).
 - **Settings › Saved Commands** — the list (name, command, a summary, shortcut; Run, Edit, move
   up/down) and an editor (name, command, Runs in, Starts in, Available in, Shortcut recorder;
   Delete) that refuses an empty name or command and an unusable folder.
@@ -345,22 +363,28 @@ path?, scope? }` (schema `@shared/savedCommands/model`, validated as one key: an
 - API: create, attach, detach, write, resize, signal, kill, list, info (pid, cwd, foreground process,
   title, exit status), subscribe to events; flow-control acks.
 - Lifetime: survives app quit and renderer/main crashes. Exits by itself when it has no sessions and no
-  clients for 30 s. Snapshots of sessions whose content changed are written to disk shortly after
-  output, on exit, on SIGTERM and on idle exit, so that
+  clients for 30 s. Snapshots of sessions whose content changed are written to disk within about a
+  minute of output (while a program prints without a pause: every five minutes), on exit, on SIGTERM and on idle exit, so that
   after a reboot the app recreates each terminal in its last cwd with the old scrollback above a
   "session restored" divider.
 - Quit behaviour (setting): _keep sessions running_ (default) / _ask_ / _end all sessions_.
   Menu item "Quit and End All Sessions". Closing a tab/pane always ends its sessions (with a confirm
   when a foreground process other than the shell is running; setting to disable the confirm).
 - Upgrade path: on protocol mismatch the app offers "restart the session service" (ends sessions)
-  rather than failing obscurely. The daemon is deliberately small so it rarely changes.
+  rather than failing obscurely. The daemon is deliberately small so it rarely changes. A daemon
+  of another build with the same protocol (after an update, §9a) is offered for a restart
+  (programs end, screens come back from snapshots) or kept with "Not Now" (programs keep
+  running); never restarted silently. "Not Now" is the default button and the Escape answer
+  there (also for a moved app), so neither Enter nor Escape ends running programs; on a protocol
+  mismatch, where the old service cannot be used at all, "Restart" stays the default.
 - The daemon must be robust: never crashes on malformed frames, on a client disappearing mid-write,
   on PTY errors, or on a full disk. It logs to a size-capped local log file.
 
 ## 6. Persistence
 
 - App data: `~/Library/Application Support/vTerminal/` (overridable with `VTERM_HOME` — all tests
-  use a temp dir and must never touch the real one or the real daemon).
+  use a temp dir and must never touch the real one or the real daemon). `VTERM_NO_UPDATE_CHECK=1`
+  turns the automatic update checks off (packaged-app tests, managed Macs).
 - `settings.json` (human-editable, watched and applied live, unknown keys preserved),
   `state.json` (workspaces, tabs, layouts, sidebar sizes, window bounds, explorer expansion, recent
   files), `sessions/` (daemon snapshots), `backups/` (hot-exit buffers), `grants.json` (files
@@ -432,8 +456,8 @@ path?, scope? }` (schema `@shared/savedCommands/model`, validated as one key: an
 
 ## 9. Privacy and security (hard requirements, each with a test)
 
-- No network requests of any kind by the app itself: no telemetry, analytics, crash reporting,
-  auto-update, remote fonts, CDNs, or spell-check dictionary downloads.
+- No network requests by the app itself except the update check (§9a): no telemetry, analytics,
+  crash reporting, remote fonts, CDNs, or spell-check dictionary downloads.
 - Renderer: `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, strict CSP
   (`default-src 'none'` + the minimum needed), no remote content, no `webview`, navigation and
   `window.open` blocked, all permission requests denied. A `webRequest` filter cancels every request
@@ -450,7 +474,34 @@ path?, scope? }` (schema `@shared/savedCommands/model`, validated as one key: an
   can make the app's shells run anything (rc files, settings, the daemon socket), so privacy
   permissions granted to vTerminal are effectively theirs too; the README says so and advises
   against granting Full Disk Access unless needed.
-- E2E test asserts that a full session produces zero outbound requests / connections.
+- E2E test asserts that a full session produces zero outbound requests / connections (the
+  updater is inactive in development and test builds).
+
+### 9a. Updates
+
+- Source: GitHub Releases of the public repository, through electron-updater (GitHub provider,
+  named only in the signed bundle's `Resources/app-update.yml`; no runtime override) and
+  Squirrel.Mac. Main process only, in electron-updater's own session: HTTPS (plain HTTP only to
+  loopback, for the local update test builds). Loaded on the first check, never at startup.
+- Only release builds signed with vTerminal's certificate update themselves (`app-update.yml` is
+  written only into them). Development, E2E and ad-hoc builds show "cannot update itself" and
+  make no request. Squirrel.Mac installs an update only when its signature satisfies the running
+  app's designated requirement (`identifier "dev.vterminal.app" and certificate root = H"…"`);
+  the download's SHA-512 comes from `latest-mac.yml`.
+- Setting `updates.automatic` (default on; Settings › General › Updates): check 15 s after start,
+  then every 4 hours and after waking when the last check is older; download in the background.
+  Background failures are logged and shown in Settings, never as notices.
+- Once Squirrel.Mac has staged the update: one sticky notice per version, "vTerminal X.Y.Z is
+  ready. It installs when you quit." with **Restart to Update**; the app menu shows "Restart to
+  Update" instead of "Check for Updates…". Ignored, it installs on the next quit (any quit, with
+  the usual quit behaviour).
+- **Restart to Update** keeps sessions running whatever `sessions.onQuit` says (a restart, not a
+  quit; nothing is asked unless file transfers are running), saves the layout, then quits, installs and starts the new version. The
+  new version meets the old session service: §5 "Upgrade path".
+- vTerminal › Check for Updates… (and the palette) checks by hand whatever the setting says and
+  reports every outcome (up to date, downloading, ready, failed, cannot update); Settings shows
+  the installed version, the state, the last check and Check Now / Restart to Update.
+- Releases 0.2.0 and older are ad-hoc signed and cannot update themselves: one manual install.
 
 ## 10. Performance budgets (asserted by `npm run perf` on the packaged app, reported in the README)
 

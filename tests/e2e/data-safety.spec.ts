@@ -5,7 +5,14 @@
  * replaced preview releases its document (#24), a read-only file is never overwritten (#16), and
  * a partly failing Undo still lets open editors follow what went back (#18).
  */
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type ElectronApplication } from '@playwright/test';
 import { expect, test } from './helpers/test';
@@ -267,6 +274,44 @@ test('editor: saving a read-only file refuses and leaves it untouched', async ()
     await expect.poll(() => editorText(page)).toContain('changed ');
   } finally {
     chmodSync(join(home, 'project', 'locked.txt'), 0o644);
+    await vt.dispose();
+  }
+});
+
+test('editor: unsaved changes whose workspace is gone are announced and come back with its folder', async () => {
+  const home = createHome();
+  const project = join(home, 'project');
+  writeTree(project, { 'note.txt': 'on disk' });
+  const path = join(project, 'note.txt');
+  mkdirSync(join(home, 'backups'), { mode: 0o700 });
+  writeFileSync(
+    join(home, 'backups', `${'a'.repeat(40)}.json`),
+    JSON.stringify({
+      version: 1,
+      key: `local:${path}`,
+      workspaceId: 'gone',
+      path,
+      text: 'unsaved words',
+      format: { encoding: 'utf8', bom: false, eol: 'lf' },
+      base: 'on disk',
+      savedAt: 1,
+    }),
+  );
+  // As after a damaged state.json: no workspace knows the file.
+  const vt = await launchApp({ home });
+  try {
+    const { page, app } = vt;
+    const toast = page.locator('.toast', { hasText: 'its workspace is gone' });
+    await expect(toast).toContainText(path);
+    await app.evaluate(({ dialog }, folder) => {
+      (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = () =>
+        Promise.resolve({ canceled: false, filePaths: [folder] });
+    }, project);
+    await toast.getByRole('button', { name: 'Open Folder' }).click();
+    await expect.poll(() => editorText(page)).toBe('unsaved words');
+    await expect(toast).toHaveCount(0);
+    expect(readFileSync(path, 'utf8')).toBe('on disk');
+  } finally {
     await vt.dispose();
   }
 });

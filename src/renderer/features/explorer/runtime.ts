@@ -14,7 +14,14 @@ import { setFileDropHandler } from '../panes/dnd';
 import { connectionOf, useSsh } from '../ssh/store';
 import { activeTerminalCwd, registerExplorerCommands } from './commands';
 import { installDragCleanup } from './dnd';
-import { applyChanges, installPersistence, loadDir, refreshAll, reveal } from './model';
+import {
+  applyChanges,
+  installPersistence,
+  loadDir,
+  refreshAll,
+  reveal,
+  wantedDates,
+} from './model';
 import { later } from './actions';
 import { onFileDrop } from './paneDrop';
 import {
@@ -187,10 +194,15 @@ export function installExplorer(): void {
     pruneUndo(ids);
     pruneTerminalFolders(ids);
   });
-  // Date details are only listed when sorting by date: re-read when that changes.
+  // Listings carry only the date their sort order needs: re-read when another one is needed.
   useSettings.subscribe((state, previous) => {
-    if (state.values['explorer.sort'] === previous.values['explorer.sort']) return;
-    for (const workspaceId of Object.keys(useExplorer.getState().trees)) refreshAll(workspaceId);
+    const sort = state.values['explorer.sort'];
+    const before = previous.values['explorer.sort'];
+    if (sort === before) return;
+    for (const [workspaceId, tree] of Object.entries(useExplorer.getState().trees)) {
+      const dates = wantedDates(tree, sort);
+      if (dates !== 'none' && dates !== wantedDates(tree, before)) refreshAll(workspaceId);
+    }
   });
   window.addEventListener('focus', () => {
     // Trees without a watcher (SSH) are re-read when the user comes back to the window.

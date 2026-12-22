@@ -157,3 +157,25 @@ describe('GitMonitor', () => {
     expect(published).toHaveLength(1);
   });
 });
+
+describe('GitMonitor under constant changes', () => {
+  it('refreshes every now and then, not only once things settle', async () => {
+    const snapshots: GitSnapshot[] = [];
+    const monitor = new GitMonitor(
+      () => readGitStatus(host, repo),
+      (snapshot) => snapshots.push(snapshot),
+      100,
+      300,
+    );
+    writeFileSync(join(repo, 'new.txt'), 'n');
+    const events = setInterval(() => {
+      monitor.schedule();
+    }, 20);
+    try {
+      await expect.poll(() => snapshots.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    } finally {
+      clearInterval(events);
+      monitor.dispose();
+    }
+  });
+});

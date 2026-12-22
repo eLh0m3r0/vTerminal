@@ -5,7 +5,8 @@
  * owner-settable BSD flags a save carries over too (`CARRIED_FLAGS`: hidden, nodump, opaque; a
  * copied "locked" file could not even be swapped into place). Files that arrive from a remote
  * host are quarantined like browser downloads, so Gatekeeper checks a downloaded app or script
- * before it first runs. Without the addon both are no-ops (logged by the installer).
+ * before it first runs. Without the addon both are no-ops (logged by the installer). Finder's Date
+ * Added of a folder's entries comes from here too.
  */
 import { open } from 'node:fs/promises';
 import { HostError } from '@shared/host/types';
@@ -18,6 +19,8 @@ export interface NativeFileMetadata {
   setFileFlags(fd: number, flags: number): void;
   /** rename(2) that never replaces `to` (EEXIST), ENOTSUP where unsupported. */
   renameExclusive?(from: string, to: string): void;
+  /** Date Added of a folder's entries, as matching arrays of names and times (ms). */
+  addedTimes?(path: string): Promise<[names: string[], times: number[]]>;
 }
 
 let native: NativeFileMetadata | null = null;
@@ -30,6 +33,21 @@ export function installFileMetadata(api: NativeFileMetadata | null): void {
 export function exclusiveRename(): ((from: string, to: string) => void) | null {
   const addon = native;
   return addon?.renameExclusive ? (from, to) => addon.renameExclusive?.(from, to) : null;
+}
+
+/**
+ * When the entries of a folder were added to it, by name. Entries (or, without the addon or on a
+ * volume that cannot be asked, all of them) may be missing: the caller falls back.
+ */
+export async function addedTimes(path: string): Promise<ReadonlyMap<string, number>> {
+  if (!native?.addedTimes) return new Map();
+  try {
+    const [names, times] = await native.addedTimes(path);
+    return new Map(names.map((name, index) => [name, times[index] ?? 0]));
+  } catch (error) {
+    if (unsupported(error) || errno(error) === 'EINVAL') return new Map();
+    throw error;
+  }
 }
 
 const QUARANTINE = 'com.apple.quarantine';

@@ -7,7 +7,7 @@
  * Nothing runs until the renderer says the status item is visible ({@link setVisible}). Then it
  * reads files changed in the last 8 days (only appended bytes after the first read, the first
  * read capped per file), watches both folders (FSEvents) while visible, refreshes at most every
- * `debounceMs`, and re-summarizes at the next time boundary (block end, window reset, midnight).
+ * `debounceMs` (looking only at the files reported as changed, see ./listing), and re-summarizes at the next time boundary (block end, window reset, midnight).
  */
 import { existsSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
@@ -37,6 +37,7 @@ import {
   type UsageSummary,
 } from '@shared/usage/types';
 import type { Logger } from '../../log';
+import { RecentFiles, type FolderState } from './listing';
 import { readNewLines, type FileCursor } from './tail';
 
 export interface UsageSettings {
@@ -81,7 +82,6 @@ export function usageFolders(
 const CLAUDE_NEEDLES = ['"usage"', '"quotaLimits"', '"rate_limit_info"'].map((s) => Buffer.from(s));
 const CODEX_NEEDLE = Buffer.from('"token_count"');
 const MAX_LINE_BYTES = 8 << 20;
-const MAX_DEPTH = 6;
 /** Re-summarize at least this often while visible, even without a boundary (relative ages). */
 const MAX_BOUNDARY_MS = 6 * 60 * 60 * 1000;
 
@@ -101,47 +101,6 @@ interface CodexFile {
   size: number;
   events: CodexEvent[];
   invalid: number;
-}
-
-type FolderState = 'missing' | 'unreadable' | 'ok';
-
-/** `.jsonl` files under `root` modified since `since` (symlinks are not followed). */
-async function recentFiles(
-  root: string,
-  since: number,
-  accept: (name: string) => boolean,
-): Promise<{ state: FolderState; files: Map<string, { mtimeMs: number; size: number }> }> {
-  const files = new Map<string, { mtimeMs: number; size: number }>();
-  try {
-    const info = await stat(root);
-    if (!info.isDirectory()) return { state: 'missing', files };
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return { state: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable', files };
-  }
-  const walk = async (dir: string, depth: number): Promise<void> => {
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (depth < MAX_DEPTH) await walk(path, depth + 1);
-      } else if (entry.isFile() && accept(entry.name)) {
-        try {
-          const info = await stat(path);
-          if (info.mtimeMs >= since) files.set(path, { mtimeMs: info.mtimeMs, size: info.size });
-        } catch {
-          // Vanished meanwhile.
-        }
-      }
-    }
-  };
-  await walk(root, 0);
-  return { state: 'ok', files };
 }
 
 function nearestParent(dir: string): string {
@@ -166,6 +125,8 @@ export class UsageService {
   private readonly maxInitialBytes: number;
   private readonly claudeFiles = new Map<string, ClaudeFile>();
   private readonly codexFiles = new Map<string, CodexFile>();
+  private readonly claudeListing: RecentFiles;
+  private readonly codexListing: RecentFiles;
   /** Per source file (legacy single file and `claude-limits/*.json`): text and signature. */
   private limits = new Map<string, { text: string; sig: string }>();
   private claudeFolder: FolderState | null = null;
@@ -186,6 +147,16 @@ export class UsageService {
     this.now = options.now ?? Date.now;
     this.debounceMs = Math.max(0, options.debounceMs ?? 3000);
     this.maxInitialBytes = options.maxInitialBytes ?? 48 << 20;
+    this.claudeListing = new RecentFiles(
+      options.claudeDir,
+      (name) => name.endsWith('.jsonl'),
+      this.now,
+    );
+    this.codexListing = new RecentFiles(
+      options.codexDir,
+      (name) => name.startsWith('rollout-') && name.endsWith('.jsonl'),
+      this.now,
+    );
   }
 
   /** The last summary (null before the first read). */
@@ -232,8 +203,15 @@ export class UsageService {
     this.clearParsed();
   }
 
-  /** Reads what changed and emits the new summary (also used by tests). */
+  /** Looks at every file, reads what changed and emits the new summary (also used by tests). */
   refresh(): Promise<UsageSummary> {
+    this.claudeListing.reset();
+    this.codexListing.reset();
+    return this.refreshChanged();
+  }
+
+  /** Like {@link refresh}, for the files the watchers reported. */
+  private refreshChanged(): Promise<UsageSummary> {
     if (this.loop) {
       // A read is running: read once more after it (files changed meanwhile).
       this.again = true;
@@ -338,9 +316,7 @@ export class UsageService {
 
   private async scanClaude(): Promise<number> {
     const since = this.now() - LOOKBACK_MS;
-    const listing = await recentFiles(this.options.claudeDir, since, (name) =>
-      name.endsWith('.jsonl'),
-    );
+    const listing = await this.claudeListing.list(since);
     this.claudeFolder = listing.state;
     for (const path of this.claudeFiles.keys())
       if (!listing.files.has(path)) this.claudeFiles.delete(path);
@@ -403,11 +379,7 @@ export class UsageService {
 
   private async scanCodex(): Promise<number> {
     const since = this.now() - LOOKBACK_MS;
-    const listing = await recentFiles(
-      this.options.codexDir,
-      since,
-      (name) => name.startsWith('rollout-') && name.endsWith('.jsonl'),
-    );
+    const listing = await this.codexListing.list(since);
     this.codexFolder = listing.state;
     for (const path of this.codexFiles.keys())
       if (!listing.files.has(path)) this.codexFiles.delete(path);
@@ -555,7 +527,7 @@ export class UsageService {
     const wait = Math.max(this.debounceMs, this.lastRefresh + this.debounceMs - this.now());
     this.changeTimer = setTimeout(() => {
       this.changeTimer = null;
-      if (this.visible) void this.refresh();
+      if (this.visible) void this.refreshChanged();
     }, wait);
   };
 
@@ -566,12 +538,12 @@ export class UsageService {
   private startWatching(): void {
     const settings = this.options.settings();
     if (!settings.enabled) return;
-    const dirs = [
-      settings.claude ? this.options.claudeDir : null,
-      settings.codex ? this.options.codexDir : null,
-      settings.claude && this.options.limitsFile ? dirname(this.options.limitsFile) : null,
+    const dirs: [string | null, RecentFiles?][] = [
+      [settings.claude ? this.options.claudeDir : null, this.claudeListing],
+      [settings.codex ? this.options.codexDir : null, this.codexListing],
+      [settings.claude ? this.limitsDir() : null],
     ];
-    for (const dir of dirs) {
+    for (const [dir, listing] of dirs) {
       if (dir === null) continue;
       // Our own folder: create it so that the watcher never falls back to watching the whole
       // app data folder (which changes constantly).
@@ -581,7 +553,7 @@ export class UsageService {
         } catch {
           // Watched through its parent then.
         }
-      this.watchFolder(dir);
+      this.watchFolder(dir, listing);
     }
   }
 
@@ -601,9 +573,14 @@ export class UsageService {
    * Watches `dir`; while it does not exist yet (a first-time Claude Code / Codex user), watches
    * its nearest existing parent for the folder's creation and moves in once it appears.
    */
-  private watchFolder(dir: string): void {
+  private watchFolder(dir: string, listing?: RecentFiles): void {
     try {
-      this.addWatcher(watch(dir, { recursive: true, persistent: false }, this.onChange));
+      this.addWatcher(
+        watch(dir, { recursive: true, persistent: false }, (_event, path) => {
+          listing?.changed(path);
+          this.onChange();
+        }),
+      );
       return;
     } catch {
       // Missing: look at the nearest parent that exists.
@@ -613,7 +590,8 @@ export class UsageService {
       const watcher = watch(parent, { persistent: false }, () => {
         if (!this.visible || (!existsSync(dir) && nearestParent(dir) === parent)) return;
         this.dropWatcher(watcher);
-        this.watchFolder(dir);
+        this.watchFolder(dir, listing);
+        listing?.reset();
         this.onChange();
       });
       this.addWatcher(watcher);

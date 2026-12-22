@@ -68,6 +68,7 @@ export default {
     files: 'Soubory',
     git: 'Git',
     connection: 'Připojení',
+    updates: 'Aktualizace',
     other: 'Ostatní',
   },
   keys: {
@@ -80,6 +81,12 @@ export default {
       minSplitWidth: {
         label: 'Minimální šířka pro otevření vedle',
         hint: 'Soubor otevřený z terminálu rozdělí podokno, pokud obě poloviny budou mít aspoň tuto šířku; jinak se otevře ve stejném podokně. Otevřít vedle rozdělí vždy.',
+      },
+    },
+    updates: {
+      automatic: {
+        label: 'Aktualizovat automaticky',
+        hint: 'Při spuštění a pak každé čtyři hodiny se podívá do GitHub Releases, novou verzi stáhne na pozadí a nainstaluje ji, až aplikaci ukončíte. Tyto kontroly jsou jediné síťové požadavky, které vTerminal sám dělá.',
       },
     },
     statusBar: { visible: { label: 'Zobrazovat stavový řádek' } },
@@ -342,7 +349,7 @@ export default {
       gitDecorations: { label: 'Zobrazovat stav v gitu' },
       sort: {
         label: 'Řadit podle',
-        options: { name: 'Názvu', type: 'Typu', modified: 'Data změny' },
+        options: { name: 'Názvu', type: 'Typu', modified: 'Data změny', added: 'Data přidání' },
       },
       followTerminalCwd: {
         label: 'Sledovat složku terminálu',
@@ -476,6 +483,24 @@ export default {
       savedCommands: 'Uložené příkazy',
     },
   },
+  updatesPanel: {
+    version: 'Nainstalovaná verze: {version}',
+    idle: 'Zatím nezkontrolováno.',
+    checking: 'Hledají se aktualizace…',
+    upToDate: 'vTerminal je aktuální.',
+    downloading: 'Stahuje se vTerminal {version}…',
+    downloadingPercent: 'Stahuje se vTerminal {version}… {percent} %',
+    ready: 'vTerminal {version} je připravený. Nainstaluje se, až aplikaci ukončíte.',
+    failed: 'Poslední kontrola se nepodařila: {message}',
+    development: 'Aktualizace jsou k dispozici jen v nainstalované aplikaci vTerminal.',
+    unsigned:
+      'Toto sestavení se neumí samo aktualizovat (není podepsané certifikátem vydání). Nové verze stáhněte z GitHub Releases.',
+    lastCheck: 'Naposledy zkontrolováno: {time}',
+    check: 'Zkontrolovat',
+    restart: 'Restartovat a aktualizovat',
+    sessions:
+      'Při restartu terminály běží dál. Potom vTerminal možná nabídne restart služby relací: Teď ne nechá programy v nich běžet.',
+  },
   claudeBridge: {
     toggle: 'Zobrazovat limity Claude Code (%)',
     explain:
@@ -504,7 +529,7 @@ export default {
   },
   privacy: {
     statement:
-      'vTerminal sám nikam po síti nepřistupuje. Žádná telemetrie, analytika, hlášení pádů, kontrola aktualizací ani písma z internetu. Programy, které spustíte v terminálu (ssh, git, agenti), se připojují, kam potřebují – to je na nich.',
+      'vTerminal sám nikam po síti nepřistupuje, kromě kontroly aktualizací (Obecné › Aktualizace; lze ji vypnout), která se jen ptá GitHubu na novější verzi. Žádná telemetrie, analytika, hlášení pádů ani písma z internetu. Programy, které spustíte v terminálu (ssh, git, agenti), se připojují, kam potřebují – to je na nich.',
     enforced:
       'Není to jen slib: každý požadavek, který nesměřuje k vlastnímu obsahu aplikace, se zruší, a automatický test ověřuje, že celá relace neotevře žádné spojení.',
     memoryTitle: 'Využití paměti',

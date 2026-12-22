@@ -35,6 +35,13 @@ export default {
     many: 'Obnoveno {count} neuloženého souboru z minulé relace.',
     other: 'Obnoveno {count} neuložených souborů z minulé relace.',
   }),
+  orphanedBackups: plural({
+    one: 'Neuložené změny {count} souboru zůstaly zachované, ale jeho pracovní prostor už neexistuje. Vrátí se, když otevřete složku, ve které je {path}.',
+    few: 'Neuložené změny {count} souborů zůstaly zachované, ale jejich pracovní prostory už neexistují. Vrátí se, když otevřete složku, ve které soubory jsou, například {path}.',
+    many: 'Neuložené změny {count} souboru zůstaly zachované, ale jejich pracovní prostory už neexistují. Vrátí se, když otevřete složku, ve které soubory jsou, například {path}.',
+    other:
+      'Neuložené změny {count} souborů zůstaly zachované, ale jejich pracovní prostory už neexistují. Vrátí se, když otevřete složku, ve které soubory jsou, například {path}.',
+  }),
   state: {
     missing: { title: 'Soubor nenalezen', body: '{path} neexistuje nebo byl smazán.' },
     directory: { title: 'Toto je složka', body: '{path} je složka, ne soubor.' },

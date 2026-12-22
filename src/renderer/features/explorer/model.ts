@@ -4,6 +4,8 @@
  * a path by opening its ancestors.
  */
 import { ancestors, dirname, isInside, isSameOrInside } from '@shared/explorer/paths';
+import { datesFor, effectiveSort } from '@shared/explorer/tree';
+import type { ListingDates } from '@shared/explorer/types';
 import { capabilitiesFor } from '@shared/host/capabilities';
 import type { FileWorkspace } from '@shared/state/schema';
 import { bridge, call, IpcCallError } from '../../ipc';
@@ -21,15 +23,19 @@ import {
   treeOf,
   useExplorer,
   viewOf,
+  type WorkspaceTree,
 } from './store';
 import { userMessage } from '../../workbench/errors';
 
 const inFlight = new Map<string, Promise<void>>();
 const again = new Set<string>();
 
-/** Whether listings need size/date details (only for sorting by date). */
-function details(): boolean {
-  return useSettings.getState().values['explorer.sort'] === 'modified';
+/** The dates a workspace's listings need for the current sort order. */
+export function wantedDates(
+  tree: Pick<WorkspaceTree, 'capabilities'>,
+  sort = useSettings.getState().values['explorer.sort'],
+): ListingDates {
+  return datesFor(effectiveSort(sort, tree.capabilities));
 }
 
 /** (Re)reads one folder. Concurrent requests for the same folder collapse into one more read. */
@@ -44,7 +50,7 @@ export function loadDir(workspaceId: string, path: string): Promise<void> {
   if (!tree) return Promise.resolve();
   const existing = tree.listings.get(path);
   if (!existing) setListing(workspaceId, path, { loading: true });
-  const task = call(bridge.explorer.list(workspaceId, path, details()))
+  const task = call(bridge.explorer.list(workspaceId, path, wantedDates(tree)))
     .then((listing) => {
       const removed = applyListing(workspaceId, listing);
       if (removed.length > 0) pruneRemoved(workspaceId, removed);
@@ -67,10 +73,10 @@ export function loadDir(workspaceId: string, path: string): Promise<void> {
         forgetListings(workspaceId, (candidate) => isSameOrInside(candidate, path));
         return;
       }
+      const known = current.listings.get(path);
       setListing(workspaceId, path, {
-        ...(current.listings.get(path)?.entries
-          ? { entries: current.listings.get(path)?.entries }
-          : {}),
+        ...(known?.entries ? { entries: known.entries } : {}),
+        ...(known?.dates ? { dates: known.dates } : {}),
         loading: false,
         error: userMessage(error),
       });
@@ -158,9 +164,13 @@ export function applyChanges(workspaceId: string, paths: readonly string[]): voi
   if (!tree) return;
   const all = paths.includes(tree.root);
   const dirs = new Set<string>();
+  // A change inside a folder also changes that folder's own date, listed in its parent.
+  const byModified = wantedDates(tree) === 'modified';
   for (const path of paths) {
+    const parent = dirname(path);
     dirs.add(path);
-    dirs.add(dirname(path));
+    dirs.add(parent);
+    if (byModified) dirs.add(dirname(parent));
   }
   const visible = (dir: string): boolean => dir === tree.root || tree.expanded.has(dir);
   const stale: string[] = [];

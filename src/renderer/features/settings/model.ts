@@ -50,6 +50,7 @@ export const GROUPS = [
   'files',
   'git',
   'connection',
+  'updates',
   'detection',
   'notifications',
   'usage',
@@ -82,6 +83,7 @@ const PREFIX_SECTIONS: Readonly<Record<string, SectionId>> = {
   sessions: 'sessions',
   keybindings: 'keybindings',
   language: 'general',
+  updates: 'general',
 };
 
 export type UnitKey = 'seconds' | 'points' | 'lines' | 'pixels';
@@ -113,7 +115,8 @@ export type PanelId =
   | 'privacy'
   | 'settingsFile'
   | 'claudeBridge'
-  | 'savedCommands';
+  | 'savedCommands'
+  | 'updates';
 
 export interface RowSpec {
   readonly section?: SectionId;
@@ -131,6 +134,7 @@ const themesPanel = { kind: 'panel', panel: 'themes' } as const;
 /** One line per setting (order = display order within its group). */
 export const SETTING_ROWS: Readonly<Partial<Record<SettingKey, RowSpec>>> = {
   language: { section: 'general', group: 'language', control: segmented },
+  'updates.automatic': { group: 'updates', control: toggle },
   'appearance.colorScheme': { group: 'themes', control: segmented },
   'appearance.darkTheme': { group: 'themes', control: themesPanel },
   'appearance.lightTheme': { group: 'themes', control: themesPanel },
@@ -214,6 +218,7 @@ export const SETTING_ROWS: Readonly<Partial<Record<SettingKey, RowSpec>>> = {
 
 /** Panels without a settings key of their own, placed after the rows of their group. */
 export const EXTRA_PANELS: readonly { section: SectionId; group: GroupId; panel: PanelId }[] = [
+  { section: 'general', group: 'updates', panel: 'updates' },
   { section: 'general', group: 'other', panel: 'settingsFile' },
   { section: 'appearance', group: 'workspaceColors', panel: 'workspaceColors' },
   { section: 'agents', group: 'usage', panel: 'claudeBridge' },

@@ -7,6 +7,8 @@ export default {
     quitAndEndSessions: 'Ukončit vTerminal i všechny relace',
     openSettings: 'Nastavení…',
     openSettingsFile: 'Otevřít settings.json',
+    checkForUpdates: 'Vyhledat aktualizace…',
+    restartToUpdate: 'Restartovat a aktualizovat',
     toggleDevTools: 'Zobrazit/skrýt vývojářské nástroje',
   },
   workspace: {

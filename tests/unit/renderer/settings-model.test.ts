@@ -22,7 +22,9 @@ import {
   ACTION_BAR_BUTTONS,
   appearanceAttributes,
   appearanceVariables,
+  EXPLORER_TOOLS,
   leftSidebarMinWidth,
+  rightSidebarMinWidth,
 } from '../../../src/renderer/theme/appearance-values';
 
 describe('settings descriptor ↔ schema parity', () => {
@@ -64,6 +66,16 @@ describe('settings descriptor ↔ schema parity', () => {
       for (const group of section.groups)
         for (const row of group.rows) seen.push(...(row.kind === 'setting' ? [row.key] : row.keys));
     expect([...seen].sort()).toEqual([...SETTING_KEYS].sort());
+  });
+
+  it('automatic updates are on by default, with the update panel in General', () => {
+    expect(defaultSettings()['updates.automatic']).toBe(true);
+    const general = buildModel().find((section) => section.id === 'general');
+    const updates = general?.groups.find((group) => group.id === 'updates');
+    expect(updates?.rows.map((row) => (row.kind === 'setting' ? row.key : row.panel))).toEqual([
+      'updates.automatic',
+      'updates',
+    ]);
   });
 
   it('settings another track adds show up automatically with a derived control', () => {
@@ -134,8 +146,12 @@ describe('appearance settings as CSS', () => {
 
   it('widens the workspaces sidebar minimum so every action bar button fits', () => {
     const storedMin = SIDEBAR_LIMITS.left.min;
-    // At the default size the stored minimum already fits them.
-    expect(leftSidebarMinWidth(defaultSettings(), storedMin)).toBe(storedMin);
+    // At the smallest size the stored minimum fits all six; at the default size they need 201 px.
+    expect(
+      leftSidebarMinWidth({ ...defaultSettings(), 'appearance.uiFontSize': 11 }, storedMin),
+    ).toBe(storedMin);
+    expect(leftSidebarMinWidth(defaultSettings(), storedMin)).toBe(201);
+    expect(ACTION_BAR_BUTTONS).toBe(6);
     for (const density of ['comfortable', 'compact'] as const) {
       for (let size = 11; size <= 20; size++) {
         const values = {
@@ -161,6 +177,32 @@ describe('appearance settings as CSS', () => {
     expect(
       leftSidebarMinWidth({ ...defaultSettings(), 'appearance.uiFontSize': 20 }, storedMin),
     ).toBeGreaterThan(storedMin);
+  });
+
+  it('widens the explorer minimum so every button of its header fits', () => {
+    const storedMin = SIDEBAR_LIMITS.right.min;
+    expect(rightSidebarMinWidth(defaultSettings(), storedMin)).toBe(205);
+    for (const side of ['left', 'right'] as const) {
+      for (let size = 11; size <= 20; size++) {
+        const values = {
+          ...defaultSettings(),
+          'appearance.uiFontSize': size,
+          'appearance.workspacesSide': side,
+        };
+        const vars = appearanceVariables(values);
+        const px = (name: string): number => Number.parseFloat(vars[name] ?? 'NaN');
+        // The same sizes the header is drawn with (explorer.css); traffic lights on the left.
+        const needed =
+          (side === 'right' ? 78 : px('--space-5')) +
+          EXPLORER_TOOLS * px('--control-sm') +
+          (EXPLORER_TOOLS - 1) * px('--space-0') +
+          2 * px('--space-2') +
+          1;
+        const min = rightSidebarMinWidth(values, storedMin);
+        expect(min).toBeGreaterThanOrEqual(needed);
+        expect(min).toBeLessThanOrEqual(SIDEBAR_LIMITS.right.max);
+      }
+    }
   });
 
   it('exposes layout options as attributes', () => {

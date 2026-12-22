@@ -5,10 +5,11 @@
  * finished.
  *
  * Replace never destroys the destination before the replacement is complete: the new item is
- * written (or moved) under a temporary name next to the destination and swapped in only then. A
- * replaced item goes to the Trash where the host has one (reported, so Undo can put it back),
- * otherwise it is deleted once the new one is in its place. Cancel, errors, a full disk or a lost
- * connection leave the destination as it was.
+ * written under a temporary name next to the destination and swapped in only then; an item that
+ * is moved stays at its source until the destination is free. A replaced item goes to the Trash
+ * where the host has one (reported, so Undo can put it back), otherwise it is deleted once the new
+ * one is in its place. Cancel, errors, a full disk or a lost connection leave the destination as
+ * it was.
  *
  * "Same item", "into itself" and "contains the source" are decided by identity (see
  * identity.ts), never by comparing path strings.
@@ -22,7 +23,6 @@ import {
   type TransferProgress as CopyProgress,
 } from '@shared/host/types';
 import { toHostError } from '../hosts/localHost';
-import { tempSibling } from '../hosts/treeCopy';
 import { copyName, nameSet } from '@shared/explorer/names';
 import { basename, dirname, join, outermost } from '@shared/explorer/paths';
 import type {
@@ -96,34 +96,26 @@ async function freeCopyName(
 }
 
 /**
- * Replace on a host with a Trash: `produce` writes the new item to a temporary sibling; then
- * the old item goes to the Trash and the new one takes its name. Should that last step fail,
- * the old item comes back from the Trash and `rollback` undoes `produce`. Resolves with where
- * the old item went (null when the Trash does not say).
+ * Replace on a host with a Trash: `produce` makes the new item and has the old one put in the
+ * Trash right before the new one takes its name. Should that last step fail, the old item comes
+ * back. Resolves with where the old item went (null when the Trash does not say).
  */
 async function replaceViaTrash(
   fs: HostFs,
   target: string,
-  produce: (temp: string) => Promise<void>,
-  rollback: (temp: string) => Promise<void>,
+  produce: (clearDestination: () => Promise<void>) => Promise<void>,
 ): Promise<string | null> {
-  const temp = tempSibling(target);
-  await produce(temp);
-  let trashedTo: string | null;
+  const old: { trashedTo: string | null } = { trashedTo: null };
   try {
-    trashedTo = await fs.trash(target);
+    await produce(async () => {
+      old.trashedTo = await fs.trash(target);
+    });
   } catch (error) {
-    await rollback(temp);
+    // Never over a new item that is in place after all (`rename` does not replace).
+    if (old.trashedTo !== null) await fs.rename(old.trashedTo, target).catch(() => undefined);
     throw error;
   }
-  try {
-    await fs.rename(temp, target);
-  } catch (error) {
-    if (trashedTo !== null) await fs.rename(trashedTo, target).catch(() => undefined);
-    await rollback(temp);
-    throw error;
-  }
-  return trashedTo;
+  return old.trashedTo;
 }
 
 const intoItself = (source: string): TransferItemResult => ({
@@ -186,11 +178,6 @@ export async function runTransfer(
     if (request.kind === 'import') return host.fs.importLocal(source, to, options);
     if (request.kind === 'export') return host.fs.exportLocal(source, to, options);
     return host.fs.copy(source, to, options);
-  };
-  /** Undoes `produce` into a temporary name (best effort; the source of a copy is untouched). */
-  const rollback = async (source: string, temp: string): Promise<void> => {
-    if (renames) await host.fs.rename(temp, source).catch(() => undefined);
-    else await targetFs.remove(temp, { recursive: true }).catch(() => undefined);
   };
 
   const ids = new Identities(targetFs);
@@ -308,11 +295,8 @@ export async function runTransfer(
         await produce(source, target, options);
         results.push({ source, target, status: 'done' });
       } else if (targetTrash) {
-        const trashedTo = await replaceViaTrash(
-          targetFs,
-          target,
-          (temp) => produce(source, temp, options),
-          (temp) => rollback(source, temp),
+        const trashedTo = await replaceViaTrash(targetFs, target, (clearDestination) =>
+          produce(source, target, { ...options, clearDestination }),
         );
         if (trashedTo !== null) context.onReplaced?.(target, trashedTo);
         results.push({

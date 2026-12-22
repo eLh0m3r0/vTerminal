@@ -1,25 +1,72 @@
 name: Release
 
 # Pushing a tag vX.Y.Z (scripts/export-public.mjs --tag, see docs/RELEASING.md) builds the app,
-# runs the checks and publishes a GitHub Release with the zipped .app and its SHA-256.
+# runs the checks and publishes a GitHub Release with the zipped .app, its SHA-256 and the files
+# electron-updater reads (latest-mac.yml, the zip's .blockmap). The app is signed with vTerminal's
+# release certificate from the secrets VTERM_SIGNING_P12_BASE64 / VTERM_SIGNING_P12_PASSWORD;
+# without them the run fails — an ad-hoc build could not update installed copies.
+#
+# Whoever has the key or the release can push code to every installed copy, so each job gets only
+# what it needs (tests/unit/scripts/workflows.test.ts holds this file to it):
+#   preflight  version and secrets are there      no code of ours or of npm runs
+#   test       typecheck, lint, Vitest            no secrets, read-only token
+#   package    builds, then signs and zips        the key: imported after everything was
+#                                                 installed and built, for one step
+#   publish    creates the GitHub Release         the only job that can write; runs no repository
+#                                                 or npm code
+# Actions are pinned by commit: a moved tag must not reach a job that holds the key.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: macos-15
-    timeout-minutes: 60
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      zip: ${{ steps.version.outputs.zip }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # Before anything else: a release without the certificate must not get far. Only whether
+      # the secrets exist reaches this job, not their values.
+      - name: Signing secrets exist
+        env:
+          HAVE_SECRETS: ${{ secrets.VTERM_SIGNING_P12_BASE64 != '' && secrets.VTERM_SIGNING_P12_PASSWORD != '' }}
+        run: |
+          if [ "$HAVE_SECRETS" != "true" ]; then
+            echo "::error::the secrets VTERM_SIGNING_P12_BASE64 and VTERM_SIGNING_P12_PASSWORD are missing: releases must be signed with the vTerminal certificate, or installed copies cannot update to them (docs/RELEASING.md)"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version in package.json equals the tag
+        id: version
+        run: |
+          version="$(jq -r .version package.json)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "zip=vTerminal-$version-mac-arm64.zip" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: preflight
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -30,56 +77,109 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
-
-      - name: Version in package.json equals the tag
-        id: version
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $version"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "zip=vTerminal-$version-mac-arm64.zip" >> "$GITHUB_OUTPUT"
-
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
       - run: npx vitest run
 
-      # Builds and verifies (signature, hardened runtime, entitlements, fuses) the ad-hoc signed
-      # release app dist/mac-arm64/vTerminal.app; downloads the pinned Node.js runtime for the
-      # session service and checks it against its pinned SHA-256.
-      - name: Package
-        run: npm run package
+  package:
+    needs: [preflight, test]
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No npm cache here: it is shared with jobs that run other people's code.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
 
-      # Developer ID signing and notarisation would go here; this build has neither (ad-hoc
-      # signature, not notarised). docs/RELEASING.md lists what adding them takes and the
-      # secrets it would need — none are configured.
-
-      - name: Zip and checksum
-        id: zip
+      # A keychain of its own; its key may be used by codesign only and the .p12 is gone again
+      # before any other step runs.
+      - name: Signing keychain
         env:
-          ZIP: ${{ steps.version.outputs.zip }}
+          P12_BASE64: ${{ secrets.VTERM_SIGNING_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.VTERM_SIGNING_P12_PASSWORD }}
         run: |
-          ditto -c -k --sequesterRsrc --keepParent dist/mac-arm64/vTerminal.app "dist/$ZIP"
+          dir="$RUNNER_TEMP/signing"
+          mkdir -m 700 "$dir"
+          trap 'rm -f "$dir/cert.p12" "$dir/p12-password"' EXIT
+          printf '%s' "$P12_BASE64" | base64 --decode > "$dir/cert.p12"
+          printf '%s' "$P12_PASSWORD" > "$dir/p12-password"
+          openssl rand -hex 24 > "$dir/keychain-password"
+          scripts/signing/import-certificate.sh "$dir/cert.p12" "$dir/p12-password" \
+            "$dir/signing.keychain-db" "$dir/keychain-password"
+
+      # Makes and verifies the release app dist/mac-arm64/vTerminal.app from the build above:
+      # signed with the certificate whose SHA-1 scripts/signing/identity.mjs pins (designated
+      # requirement `identifier "dev.vterminal.app" and certificate root = H"…"`), hardened
+      # runtime, entitlements, fuses, Resources/app-update.yml; and its update files: the zip, its
+      # .blockmap and latest-mac.yml. Downloads the pinned Node.js runtime for the session service
+      # and checks it against its pinned SHA-256. Not notarised (no Apple Developer ID).
+      - name: Package
+        env:
+          VTERM_REQUIRE_SIGNING: '1'
+        run: |
+          VTERM_SIGNING_KEYCHAIN="$RUNNER_TEMP/signing/signing.keychain-db"
+          VTERM_SIGNING_KEYCHAIN_PASSWORD="$(cat "$RUNNER_TEMP/signing/keychain-password")"
+          echo "::add-mask::$VTERM_SIGNING_KEYCHAIN_PASSWORD"
+          export VTERM_SIGNING_KEYCHAIN VTERM_SIGNING_KEYCHAIN_PASSWORD
+          node scripts/package.mjs
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/signing/signing.keychain-db"
+          if [ -e "$keychain" ]; then security delete-keychain "$keychain" || true; fi
+          rm -rf "$RUNNER_TEMP/signing"
+
+      - name: Checksum and release notes
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          ZIP: ${{ needs.preflight.outputs.zip }}
+        run: |
           (cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256")
           cat "dist/$ZIP.sha256"
-          echo "sha256=$(cut -d ' ' -f 1 "dist/$ZIP.sha256")" >> "$GITHUB_OUTPUT"
+          node scripts/release-notes.mjs "$VERSION" "$ZIP" \
+            "$(cut -d ' ' -f 1 "dist/$ZIP.sha256")" > dist/release-notes.md
 
-      - name: Release notes
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          ZIP: ${{ steps.version.outputs.zip }}
-          SHA256: ${{ steps.zip.outputs.sha256 }}
-        run: node scripts/release-notes.mjs "$VERSION" "$ZIP" "$SHA256" > dist/release-notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/${{ needs.preflight.outputs.zip }}
+            dist/${{ needs.preflight.outputs.zip }}.sha256
+            dist/${{ needs.preflight.outputs.zip }}.blockmap
+            dist/latest-mac.yml
+            dist/release-notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 
+  publish:
+    needs: [preflight, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          ZIP: ${{ steps.version.outputs.zip }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          ZIP: ${{ needs.preflight.outputs.zip }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/$ZIP" "dist/$ZIP.sha256" \
+          cd release
+          sha256sum --check "$ZIP.sha256"
+          gh release create "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" "$ZIP.blockmap" latest-mac.yml \
             --verify-tag --title "vTerminal $VERSION" \
-            --notes-file dist/release-notes.md --generate-notes
+            --notes-file release-notes.md --generate-notes

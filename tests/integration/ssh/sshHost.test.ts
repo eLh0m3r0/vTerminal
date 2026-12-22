@@ -73,6 +73,7 @@ describe('SshHost', () => {
       openWithDefaultApp: false,
       watch: false,
       localPaths: false,
+      addedDates: false,
     });
   });
 

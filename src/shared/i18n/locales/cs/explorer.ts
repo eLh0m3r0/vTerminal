@@ -14,12 +14,22 @@ export default {
     newFolder: 'Nová složka',
     collapseAll: 'Sbalit všechny složky',
     refresh: 'Obnovit',
+    sort: 'Seřadit podle',
     more: 'Možnosti zobrazení',
   },
+  sort: {
+    name: 'Názvu',
+    type: 'Typu',
+    modified: 'Data změny',
+    added: 'Data přidání',
+  },
+  groups: {
+    today: 'Dnes',
+    yesterday: 'Včera',
+    previousDays: 'Předchozích {count} dní',
+    none: 'Bez data',
+  },
   view: {
-    sortName: 'Řadit podle názvu',
-    sortType: 'Řadit podle typu',
-    sortModified: 'Řadit podle data změny',
     showHidden: 'Zobrazovat skryté soubory',
     ignoredDim: 'Ztlumit soubory ignorované gitem',
     ignoredHide: 'Skrýt soubory ignorované gitem',
@@ -340,16 +350,20 @@ export default {
     deleteDetail: 'Tuto akci nelze vrátit.',
     delete: 'Smazat',
   },
-  reloadWithJobs: {
+  stopJobs: {
     message: plural({
       one: 'Stále běží {count} přenos souborů.',
       few: 'Stále běží {count} přenosy souborů.',
       many: 'Stále běží {count} přenosu souborů.',
       other: 'Stále běží {count} přenosů souborů.',
     }),
-    detail:
+    reloadDetail:
       'Opětovné načtení okna je zastaví. Nic napůl zkopírovaného nezůstane; co se dokončilo, zůstane.',
-    confirm: 'Zastavit a načíst znovu',
+    quitDetail:
+      'Ukončení aplikace je zastaví. Nic napůl zkopírovaného nezůstane; co se dokončilo, zůstane.',
+    reload: 'Zastavit a načíst znovu',
+    quit: 'Zastavit a ukončit',
+    update: 'Zastavit a restartovat',
     cancel: 'Pokračovat v přenosu',
   },
 } satisfies LocaleOf<typeof en>;

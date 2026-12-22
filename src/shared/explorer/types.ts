@@ -19,14 +19,23 @@ export interface ExplorerEntry {
   readonly kind: EntryKind;
   readonly size: number;
   readonly mtimeMs: number;
+  /** When it was added to its folder (Finder's Date Added); only in listings with `added` dates. */
+  readonly addedMs?: number;
   readonly link?: SymlinkInfo;
   /** Volume of a linked folder's target (Finder semantics: across volumes a drag copies). */
   readonly device?: number;
 }
 
+/**
+ * Which date a listing carries: none, `mtimeMs` (and size) or `addedMs`. Reading only what the
+ * sort order needs keeps folders with thousands of entries fast.
+ */
+export type ListingDates = 'none' | 'modified' | 'added';
+
 export interface DirListing {
   readonly path: string;
   readonly entries: readonly ExplorerEntry[];
+  readonly dates: ListingDates;
   /** Volume of the listed folder, where the host knows it. */
   readonly device?: number;
 }

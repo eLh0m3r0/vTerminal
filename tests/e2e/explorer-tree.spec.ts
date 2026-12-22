@@ -5,13 +5,21 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { homeLayout } from '@shared/protocol/paths';
 import { expect, test } from './helpers/test';
 import { answerNextMenu, launchApp } from './helpers/app';
-import { launchExplorer, openExplorer, row, visibleRows } from './helpers/explorer';
+import {
+  dragFiles,
+  launchExplorer,
+  openExplorer,
+  row,
+  stageFiles,
+  visibleRows,
+} from './helpers/explorer';
 
 const FILES = {
   'src/main.ts': 'main',
@@ -121,13 +129,12 @@ test('tree: filter, hidden files toggle, sort by date, empty folder state', asyn
     await page.keyboard.press('Escape');
     await expect(page.locator('.explorer-filter__input')).toHaveValue('');
 
-    // Sort by modification date (newest first) through the view menu.
-    writeFileSync(join(project, 'file9.txt'), 'newest');
+    // Sort by modification date (newest first, folders among files) through the sort menu.
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(join(project, 'file9.txt'), future, future);
     await answerNextMenu(vt.app, 'sort:modified');
-    await page.getByRole('button', { name: 'View options' }).click();
-    await expect
-      .poll(async () => (await visibleRows(page)).filter((name) => !name.startsWith(' '))[2])
-      .toBe('file9.txt');
+    await page.getByRole('button', { name: 'Sort By' }).click();
+    await expect.poll(async () => (await visibleRows(page))[0]).toBe('file9.txt');
   } finally {
     await vt.dispose();
   }
@@ -138,6 +145,87 @@ test('tree: filter, hidden files toggle, sort by date, empty folder state', asyn
     await expect(empty.page.locator('.explorer-name__input')).toBeFocused();
   } finally {
     await empty.dispose();
+  }
+});
+
+test('tree: sorted by Date Added under date groups, an old file moved in comes first', async () => {
+  const vt = await launchExplorer({ 'docs/guide.md': '# guide', 'a.txt': 'a', 'b.txt': 'b' });
+  try {
+    const { page, project, tree, home } = vt;
+    const headers = page.locator('.explorer-tree .explorer-group');
+    await expect(headers).toHaveCount(0);
+    await answerNextMenu(vt.app, 'sort:added');
+    await page.getByRole('button', { name: 'Sort By' }).click();
+    await expect(headers).toHaveText(['Today']);
+    await expect.poll(async () => (await visibleRows(page)).length).toBe(3);
+
+    // Moved into the folder now, last changed in 2020: newest by Date Added.
+    const outside = join(home, 'moved-in.txt');
+    const old = new Date('2020-05-05T12:00:00Z');
+    writeFileSync(outside, 'old');
+    utimesSync(outside, old, old);
+    renameSync(outside, join(project, 'moved-in.txt'));
+    await expect.poll(async () => (await visibleRows(page))[0]).toBe('moved-in.txt');
+    await expect(headers).toHaveText(['Today']);
+
+    // The header is no row: the keyboard passes it and a click on it only clears the selection.
+    await tree.focus();
+    await page.keyboard.press('Home');
+    await expect(row(page, join(project, 'moved-in.txt'))).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, join(project, 'moved-in.txt'))).toHaveAttribute('aria-posinset', '1');
+    await expect(row(page, join(project, 'moved-in.txt'))).toHaveAttribute('aria-setsize', '4');
+    await headers.first().click();
+    await expect(tree.locator('.explorer-row[aria-selected="true"]')).toHaveCount(0);
+
+    // A drop on the header goes to the root.
+    const dropped = join(home, 'dropped.txt');
+    writeFileSync(dropped, 'x');
+    await stageFiles(page, [dropped]);
+    await dragFiles(page, headers.first());
+    await expect(row(page, join(project, 'dropped.txt'))).toBeVisible();
+
+    // By modification date the same file stands under its year.
+    await answerNextMenu(vt.app, 'sort:modified');
+    await page.getByRole('button', { name: 'Sort By' }).click();
+    await expect(headers).toHaveText(['Today', '2020']);
+    await expect.poll(async () => (await visibleRows(page)).at(-1)).toBe('moved-in.txt');
+
+    // Every tool fits the header at the sidebar's narrowest.
+    const resizer = page.locator('.right-sidebar .sidebar-resizer');
+    const box = await resizer.boundingBox();
+    if (!box) throw new Error('no resizer');
+    await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 600, box.y + 200, { steps: 5 });
+    await page.mouse.up();
+    const fits = await page.locator('.right-sidebar').evaluate((sidebar) => {
+      const outer = sidebar.getBoundingClientRect();
+      const tools = [...sidebar.querySelectorAll('.explorer-tool')].map((tool) =>
+        tool.getBoundingClientRect(),
+      );
+      return {
+        width: outer.width,
+        count: tools.length,
+        inside: tools.every((tool) => tool.left >= outer.left && tool.right <= outer.right),
+      };
+    });
+    expect(fits).toEqual({ width: 205, count: 7, inside: true });
+
+    // The groups move on by themselves at midnight, and on focus after a day asleep.
+    const today = new Date();
+    const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+    const refocus = (): Promise<boolean> =>
+      page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.clock.install({ time: midnight - 60_000 });
+    await refocus();
+    await expect(headers).toHaveText(['Today', '2020']);
+    await page.clock.runFor(61_000);
+    await expect(headers).toHaveText(['Yesterday', '2020']);
+    await page.clock.setSystemTime(midnight + 40 * 3_600_000);
+    await refocus();
+    await expect(headers).toHaveText(['Previous 7 Days', '2020']);
+  } finally {
+    await vt.dispose();
   }
 });
 

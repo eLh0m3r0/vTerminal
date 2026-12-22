@@ -13,6 +13,7 @@
  *   fileFlags(path)    BSD file flags (st_flags) of a path, links followed (metadata.c)
  *   setFileFlags(fd, f) sets the BSD file flags of an open file (fchflags, metadata.c)
  *   renameExclusive(a, b) rename that never replaces b (renamex_np RENAME_EXCL, metadata.c)
+ *   addedTimes(path)   when each entry of a folder was added to it (getattrlistbulk, addedtimes.c)
  *
  * Node-API only, so one binary loads in plain Node and in Electron (ELECTRON_RUN_AS_NODE).
  */
@@ -106,6 +107,7 @@ napi_value SetXattr(napi_env env, napi_callback_info info);
 napi_value FileFlags(napi_env env, napi_callback_info info);
 napi_value SetFileFlags(napi_env env, napi_callback_info info);
 napi_value RenameExclusive(napi_env env, napi_callback_info info);
+napi_value AddedTimes(napi_env env, napi_callback_info info);
 
 NAPI_MODULE_INIT() {
   export_fn(env, exports, "peerUid", PeerUid);
@@ -119,5 +121,6 @@ NAPI_MODULE_INIT() {
   export_fn(env, exports, "setFileFlags", SetFileFlags);
   export_fn(env, exports, "physFootprint", PhysFootprint);
   export_fn(env, exports, "renameExclusive", RenameExclusive);
+  export_fn(env, exports, "addedTimes", AddedTimes);
   return exports;
 }

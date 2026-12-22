@@ -39,6 +39,7 @@ export const EXCLUDE: readonly string[];
 export const REWRITES: readonly Rewrite[];
 export const DENY: readonly DenyRule[];
 export const GATE_EXEMPT: GateExempt;
+export const KEY_FILES: readonly string[];
 
 export function globToRegExp(glob: string): RegExp;
 export function matchesAny(path: string, globs: readonly string[]): boolean;

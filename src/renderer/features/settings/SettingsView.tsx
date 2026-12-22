@@ -24,6 +24,7 @@ import { PrivacyPanel } from './PrivacyPanel';
 import { SavedCommandsPanel } from './SavedCommandsPanel';
 import { SettingRowView } from './SettingRowView';
 import { ThemesPanel } from './ThemesPanel';
+import { UpdatesPanel } from './UpdatesPanel';
 import './settings.css';
 
 const SECTION_ICONS: Readonly<Record<SectionId, IconName>> = {
@@ -58,6 +59,8 @@ function rowKeywords(t: Translate, row: Row): string {
     if (row.panel === 'notificationsInfo') parts.push(t('settings.notificationsPanel.test'));
     if (row.panel === 'claudeBridge') parts.push(t('settings.claudeBridge.toggle'), 'statusLine');
     if (row.panel === 'settingsFile') parts.push(t('settings.openFile'), 'settings.json');
+    if (row.panel === 'updates')
+      parts.push(t('settings.updatesPanel.check'), t('settings.updatesPanel.restart'));
     if (row.panel === 'savedCommands')
       for (const command of useSettings.getState().values.savedCommands)
         parts.push(command.name, command.command);
@@ -98,6 +101,8 @@ function PanelView({ row }: { readonly row: PanelRow }): React.JSX.Element {
       return <ClaudeBridgePanel />;
     case 'savedCommands':
       return <SavedCommandsPanel />;
+    case 'updates':
+      return <UpdatesPanel />;
   }
 }
 

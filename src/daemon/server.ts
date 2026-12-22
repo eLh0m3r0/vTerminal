@@ -86,7 +86,10 @@ export interface DaemonOptions {
   readonly idleMs: number;
   /** At most this many sessions (MAX_SESSIONS by default). */
   readonly maxSessions?: number;
-  /** Dirty sessions are snapshotted to disk at most this long after new output. */
+  /**
+   * Dirty sessions are snapshotted to disk about this long after new output; one that prints
+   * without a pause, once it is quiet or five times this long after its last snapshot.
+   */
   readonly snapshotIntervalMs: number;
   /** Called when the daemon wants its process to end (after snapshots have been handled). */
   readonly onExit: (reason: ExitReason) => void;
@@ -310,12 +313,19 @@ export function createDaemon(options: DaemonOptions): Daemon {
     await Promise.all([...sessions.values()].map((s) => writeSnapshot(s)));
   }
 
-  function scheduleSnapshot(): void {
+  /** Dirty sessions that keep printing wait until they are quiet (see `Session.snapshotDue`). */
+  const quietMs = snapshotIntervalMs / 6;
+  const maxSnapshotAgeMs = snapshotIntervalMs * 5;
+
+  function scheduleSnapshot(delay = snapshotIntervalMs): void {
     if (snapshotTimer !== null || stopping) return;
     snapshotTimer = setTimeout(() => {
       snapshotTimer = null;
-      void Promise.all([...sessions.values()].filter((s) => s.dirty).map((s) => writeSnapshot(s)));
-    }, snapshotIntervalMs);
+      const dirty = [...sessions.values()].filter((s) => s.dirty);
+      const due = dirty.filter((s) => s.snapshotDue(quietMs, maxSnapshotAgeMs));
+      if (due.length < dirty.length) scheduleSnapshot(quietMs);
+      void Promise.all(due.map((s) => writeSnapshot(s)));
+    }, delay);
   }
 
   function getSession(id: string): Session {

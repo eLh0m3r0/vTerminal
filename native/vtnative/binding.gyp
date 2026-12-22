@@ -2,7 +2,7 @@
   "targets": [
     {
       "target_name": "vtnative",
-      "sources": ["vtnative.c", "trash.m", "metadata.c"],
+      "sources": ["vtnative.c", "trash.m", "metadata.c", "addedtimes.c"],
       "cflags": ["-Wall", "-Wextra", "-Werror"],
       "xcode_settings": {
         "MACOSX_DEPLOYMENT_TARGET": "14.0",

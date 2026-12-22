@@ -115,7 +115,10 @@ test('ripgrep, the daemon runtime, node-pty helpers and vtnative are shipped and
   expect(existsSync(join(bundle, 'Contents', 'Resources', 'native', 'vtnative.node'))).toBe(true);
   // Ad-hoc signed and the signature is intact (throws otherwise).
   execFileSync('codesign', ['--verify', '--deep', '--strict', bundle]);
-  const details = spawnSync('codesign', ['-dv', bundle], { encoding: 'utf8' }).stderr;
-  expect(details).toContain('Signature=adhoc');
+  const details = spawnSync('codesign', ['-dv', '--verbose=2', bundle], {
+    encoding: 'utf8',
+  }).stderr;
+  // The release certificate when it was there at packaging (scripts/signing), else ad-hoc.
+  expect(details).toMatch(/^(Signature=adhoc|Authority=vTerminal)$/m);
   expect(details).toContain('Identifier=dev.vterminal.app');
 });

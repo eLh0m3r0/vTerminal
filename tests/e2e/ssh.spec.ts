@@ -10,6 +10,7 @@ import { expect, test } from './helpers/test';
 import {
   answerDialogs,
   dialogCalls,
+  runFromPalette,
   runInTerminal,
   terminalText,
   waitForPrompt,
@@ -213,6 +214,42 @@ test('automatic reconnect with backoff after a dropped connection', async () => 
     await expect(overlay).toBeHidden({ timeout: 10_000 });
     await waitForPrompt(page);
     await expect(badge(page)).toHaveAttribute('data-ssh-state', 'connected');
+  } finally {
+    await vt.dispose();
+  }
+});
+
+test('a saved command that fails is never run again by itself, whatever automatic reconnect says', async () => {
+  const runs = join(sshd.remoteRoot, 'runs.txt');
+  const vt = await launch({
+    settings: {
+      'ssh.autoReconnect': true,
+      savedCommands: [
+        {
+          id: 'deploy',
+          name: 'Deploy',
+          command: `echo run >> '${runs}'; exit 255`,
+          folder: 'workspace',
+        },
+      ],
+    },
+  });
+  try {
+    const { page } = vt;
+    await addSshWorkspace(page, 'vt-test', sshd.remoteRoot);
+    await waitForPrompt(page);
+    await runFromPalette(page, 'Run: Deploy');
+    const overlay = page.locator('.ssh-exit');
+    await expect(overlay).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => readFileSync(runs, 'utf8')).toBe('run\n');
+    // A plain terminal would have started again after one second.
+    await page.waitForTimeout(3000);
+    await expect(overlay).toBeVisible();
+    await expect(overlay).not.toHaveAttribute('data-reconnecting', 'true');
+    expect(readFileSync(runs, 'utf8')).toBe('run\n');
+    // The button runs it again: that is the user's decision.
+    await overlay.getByRole('button').first().click();
+    await expect.poll(() => readFileSync(runs, 'utf8'), { timeout: 20_000 }).toBe('run\nrun\n');
   } finally {
     await vt.dispose();
   }

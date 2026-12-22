@@ -3,6 +3,41 @@
 User-facing changes of each release. Versions follow [semantic versioning](https://semver.org);
 the GitHub Release of each version carries the same entry.
 
+## [0.3.0] — 2026-12-22
+
+- **Explorer sorted by date, like Finder**: a new sort button in the explorer's header offers Name,
+  Type, Date Modified and **Date Added**. By a date, folders and files are listed together, newest
+  first, under Today, Yesterday, Previous 7 Days, Previous 30 Days, months and years. Date Added is
+  when an item came into the folder, so an old file you just moved in is on top. SSH servers do not
+  know that date, so SSH workspaces sort by Date Modified instead.
+- **Automatic updates**: vTerminal checks GitHub Releases at start and every four hours,
+  downloads a new version in the background and installs it when you quit. A notice says when
+  it is ready, with **Restart to Update** to install it at once — terminals keep running through
+  the restart. vTerminal › Check for Updates… checks by hand; Settings › General › Updates shows
+  the installed version and where updates stand, and turns automatic updates off. These checks
+  are the only network requests vTerminal makes itself.
+- **Signing**: releases are now signed with vTerminal's own certificate (still not notarized), so
+  an update is accepted only when it comes from the same signer. **Updating from 0.2.0 or older
+  needs one manual install** (quit vTerminal and replace the app, as on first install): those
+  versions were signed ad hoc and cannot update themselves. Later versions update automatically.
+- **Action bar**: a Saved Commands button (▷) next to Find in Workspace opens the same menu as the
+  chevron next to the tab bar's + — your saved commands for this workspace, Save Command… and
+  Manage Saved Commands… — and is there even before you have saved any. The workspaces sidebar's
+  narrowest width grows a little so all six buttons fit.
+- **Your files are safer**: moving a file or folder in the explorer never leaves it under a hidden
+  name, not even when vTerminal is quit or crashes in the middle; what changes in a folder while it
+  is being moved to another disk stays where it was. Saving always checks first whether the file was
+  changed by another program, and asks. Unsaved changes whose workspace no longer exists are
+  announced and come back when you open a folder with the file.
+- **Quit and Restart to Update** ask first while files are still being copied or moved, as Reload
+  Window does.
+- **Saved commands on SSH servers** are never run again by automatic reconnect; the Reconnect button
+  is still there.
+- **Less work in the background**: agents that animate their title, many open tabs, long-running
+  output and the usage indicator cost less CPU and disk writing.
+- Fixed: a program that ended just as its terminal was opening looked as if it was still running;
+  the Git status did not refresh while files kept changing.
+
 ## [0.2.0] — 2026-12-05
 
 - **Saved commands**: keep a command you run often under a name and start it with one action —

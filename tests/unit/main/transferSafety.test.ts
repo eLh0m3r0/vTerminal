@@ -16,6 +16,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -27,6 +28,7 @@ import {
   type ConflictChoice,
   type ConflictQuestion,
 } from '../../../src/main/services/fs/transfer';
+import { writeFileAtomicSync } from '../../../src/main/services/persistence/atomicFile';
 import { tempDir, testHost } from './helpers/host';
 import { mountVolume, volumeWith, type TestVolume, VOLUME_TIMEOUT_MS } from './helpers/volume';
 
@@ -72,10 +74,19 @@ async function run(
     readonly abort?: 'onAnswer' | 'whileCopying';
     readonly localTrash?: boolean;
     readonly localFs?: HostFs;
+    /** Runs before an item goes to the Trash (a slow Trash). */
+    readonly beforeTrash?: () => Promise<void>;
   },
 ): Promise<Run & { trash: ReturnType<typeof trashInto> | null }> {
   const trash = options.trashDir !== null ? trashInto(options.trashDir) : null;
-  const local = testHost(trash ? trash.item : undefined);
+  const local = testHost(
+    trash
+      ? async (path) => {
+          await options.beforeTrash?.();
+          return trash.item(path);
+        }
+      : undefined,
+  );
   const controller = new AbortController();
   const started = new Set(['copy', 'rename', 'importLocal', 'exportLocal']);
   const fs = new Proxy(local.fs, {
@@ -230,6 +241,89 @@ describe('Replace keeps the destination until the replacement is complete', () =
     expect(litter(join(dir, 'dst'))).toEqual([]);
   });
 
+  describe('while the replaced item is on its way to the Trash', () => {
+    const DAYS = 24 * 60 * 60;
+    /** `src/notes.md` (last changed three days ago) is about to replace `dst/notes.md`. */
+    const oldFile = (): { source: string; target: string } => {
+      mkdirSync(join(dir, 'src'));
+      mkdirSync(join(dir, 'dst'));
+      const source = join(dir, 'src', 'notes.md');
+      writeFileSync(source, 'PRECIOUS');
+      const then = Date.now() / 1000 - 3 * DAYS;
+      utimesSync(source, then, then);
+      writeFileSync(join(dir, 'dst', 'notes.md'), 'OLD');
+      writeFileSync(join(dir, 'other.txt'), 'other');
+      return { source, target: join(dir, 'dst', 'notes.md') };
+    };
+    const copyOther = (): Promise<void> =>
+      testHost().fs.copy(join(dir, 'other.txt'), join(dir, 'dst', `other-${Date.now()}.txt`));
+
+    for (const kind of ['move', 'copy'] as const)
+      it(`another copy into the folder does not touch the item of a ${kind}`, async () => {
+        const { source, target } = oldFile();
+        const result = await run(
+          { kind, sources: [source], targetDir: join(dir, 'dst') },
+          { trashDir: join(dir, 'trash'), beforeTrash: copyOther },
+        );
+        expect(result.items[0]).toMatchObject({ status: 'done', replaced: true });
+        expect(readFileSync(target, 'utf8')).toBe('PRECIOUS');
+        expect(existsSync(source)).toBe(kind === 'copy');
+        expect(litter(join(dir, 'dst'))).toEqual([]);
+      });
+
+    it('a move that never gets further (quit, crash) leaves the item where it was', async () => {
+      const { source, target } = oldFile();
+      await new Promise<void>((reached) => {
+        void run(
+          { kind: 'move', sources: [source], targetDir: join(dir, 'dst') },
+          {
+            trashDir: join(dir, 'trash'),
+            beforeTrash: () => {
+              reached();
+              return new Promise(() => undefined);
+            },
+          },
+        );
+      });
+      await copyOther();
+      expect(readFileSync(source, 'utf8')).toBe('PRECIOUS');
+      expect(readFileSync(target, 'utf8')).toBe('OLD');
+      expect(litter(join(dir, 'dst'))).toEqual([]);
+    });
+
+    it('a Trash that fails leaves both items as they were', async () => {
+      const { source, target } = oldFile();
+      const result = await run(
+        { kind: 'move', sources: [source], targetDir: join(dir, 'dst') },
+        {
+          trashDir: join(dir, 'trash'),
+          beforeTrash: () => Promise.reject(new Error('no Trash today')),
+        },
+      );
+      expect(result.items[0]?.status).toBe('failed');
+      expect(readFileSync(source, 'utf8')).toBe('PRECIOUS');
+      expect(readFileSync(target, 'utf8')).toBe('OLD');
+      expect(litter(join(dir, 'dst'))).toEqual([]);
+    });
+
+    it('a move that fails after the Trash puts the replaced item back', async () => {
+      const { source, target } = oldFile();
+      const result = await run(
+        { kind: 'move', sources: [source], targetDir: join(dir, 'dst') },
+        {
+          trashDir: join(dir, 'trash'),
+          beforeTrash: () => {
+            rmSync(source);
+            return Promise.resolve();
+          },
+        },
+      );
+      expect(result.items[0]?.status).toBe('failed');
+      expect(readFileSync(target, 'utf8')).toBe('OLD');
+      expect(readdirSync(join(dir, 'trash'))).toEqual([]);
+    });
+  });
+
   describe('on a small volume', () => {
     let volume: TestVolume;
     beforeAll(() => {
@@ -258,6 +352,64 @@ describe('Replace keeps the destination until the replacement is complete', () =
         renameSync(join(dir, 'src', 'data.bin'), bigFile);
         rmSync(target, { recursive: true, force: true });
       }
+    });
+
+    it('a Replace by a move from another volume keeps the source until the end', async () => {
+      const target = join(volume.root, 'replaced');
+      mkdirSync(target);
+      writeFileSync(join(target, 'n.md'), 'OLD');
+      const source = join(dir, 'n.md');
+      writeFileSync(source, 'PRECIOUS');
+      const seen: string[] = [];
+      const result = await run(
+        { kind: 'move', sources: [source], targetDir: target },
+        {
+          trashDir: join(volume.root, 'trash'),
+          beforeTrash: () => {
+            seen.push(readFileSync(source, 'utf8'));
+            return Promise.resolve();
+          },
+        },
+      );
+      expect(seen).toEqual(['PRECIOUS']);
+      expect(result.items[0]).toMatchObject({ status: 'done', replaced: true, restorable: true });
+      expect(readFileSync(join(target, 'n.md'), 'utf8')).toBe('PRECIOUS');
+      expect(existsSync(source)).toBe(false);
+      expect(litter(target)).toEqual([]);
+    });
+
+    it('a move to another volume keeps what changed in the source meanwhile', async () => {
+      const source = join(dir, 'tree');
+      mkdirSync(join(source, 'sub'), { recursive: true });
+      mkdirSync(join(source, 'done'));
+      writeFileSync(join(source, 'same.txt'), 'same');
+      writeFileSync(join(source, 'done', 'x.txt'), 'x');
+      writeFileSync(join(source, 'sub', 'edited.txt'), 'before');
+      const target = join(volume.root, 'changing');
+      mkdirSync(target);
+      let changed = false;
+      const move = testHost().fs.rename(source, join(target, 'tree'), {
+        onProgress: (progress) => {
+          if (changed || progress.files < progress.totalFiles) return;
+          changed = true;
+          writeFileSync(join(source, 'sub', 'edited.txt'), 'edited by an agent');
+          writeFileSync(join(source, 'sub', 'new.txt'), 'new');
+        },
+      });
+      await expect(move).rejects.toMatchObject({ code: 'source-changed' });
+      expect(readFileSync(join(target, 'tree', 'same.txt'), 'utf8')).toBe('same');
+      expect(readdirSync(source)).toEqual(['sub']);
+      expect(readFileSync(join(source, 'sub', 'edited.txt'), 'utf8')).toBe('edited by an agent');
+      expect(readFileSync(join(source, 'sub', 'new.txt'), 'utf8')).toBe('new');
+    });
+
+    it('a state file that does not fit never replaces the good one', () => {
+      const file = join(volume.root, 'state.json');
+      writeFileSync(file, 'GOOD');
+      expect(() => {
+        writeFileAtomicSync(file, Buffer.alloc(64 * 1024 * 1024, 1));
+      }).toThrow();
+      expect(readFileSync(file, 'utf8')).toBe('GOOD');
     });
 
     it('a move to another volume, cancelled half-way, keeps the source and the original', async () => {

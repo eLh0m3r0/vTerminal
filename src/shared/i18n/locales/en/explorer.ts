@@ -14,12 +14,24 @@ export default {
     newFolder: 'New folder',
     collapseAll: 'Collapse all folders',
     refresh: 'Refresh',
+    sort: 'Sort By',
     more: 'View options',
   },
+  /** The sort menu, below its title `toolbar.sort` (Finder's wording). */
+  sort: {
+    name: 'Name',
+    type: 'Type',
+    modified: 'Date Modified',
+    added: 'Date Added',
+  },
+  /** Headers of the date groups (Finder's wording); months and years come from Intl. */
+  groups: {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    previousDays: 'Previous {count} Days',
+    none: 'No Date',
+  },
   view: {
-    sortName: 'Sort by Name',
-    sortType: 'Sort by Type',
-    sortModified: 'Sort by Date Modified',
     showHidden: 'Show Hidden Files',
     ignoredDim: 'Dim Git-Ignored Files',
     ignoredHide: 'Hide Git-Ignored Files',
@@ -289,14 +301,17 @@ export default {
     deleteDetail: 'This cannot be undone.',
     delete: 'Delete',
   },
-  reloadWithJobs: {
+  stopJobs: {
     message: plural({
       one: '{count} file transfer is still running.',
       other: '{count} file transfers are still running.',
     }),
-    detail:
+    reloadDetail:
       'Reloading the window stops them. Nothing half-copied is left behind; what finished stays.',
-    confirm: 'Stop and Reload',
+    quitDetail: 'Quitting stops them. Nothing half-copied is left behind; what finished stays.',
+    reload: 'Stop and Reload',
+    quit: 'Stop and Quit',
+    update: 'Stop and Restart',
     cancel: 'Keep Transferring',
   },
 } as const satisfies MessageTree;

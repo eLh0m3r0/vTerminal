@@ -41,6 +41,23 @@ describe('toast deadlines (A13)', () => {
   });
 });
 
+describe('sticky toasts', () => {
+  it('stay until dismissed, like errors ("update ready")', () => {
+    let now = 0;
+    const clock = new ToastClock(() => now);
+    clock.sync([
+      { id: 'ready', level: 'info', sticky: true },
+      { id: 'a', level: 'info' },
+    ]);
+    now = 60_000;
+    expect(clock.due()).toEqual(['a']);
+    clock.sync([{ id: 'ready', level: 'info', sticky: true }]);
+    clock.setPaused(true);
+    clock.setPaused(false);
+    expect(clock.next()).toBeNull();
+  });
+});
+
 describe('toast deadlines on a clock that jumps (round 3, N14)', () => {
   it('the default clock is monotonic, not the wall clock', () => {
     const clock = new ToastClock();

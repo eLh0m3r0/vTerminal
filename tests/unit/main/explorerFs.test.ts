@@ -6,11 +6,14 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
+  renameSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { TransferProgress, TransferRequest } from '@shared/explorer/types';
+import type { ListingDates, TransferProgress, TransferRequest } from '@shared/explorer/types';
+import type { HostFs } from '@shared/host/types';
 import { listDirectory } from '../../../src/main/services/fs/listing';
 import {
   runTransfer,
@@ -126,26 +129,98 @@ describe('listDirectory: nasty symlinks', () => {
   });
 });
 
+describe('listDirectory: dates', () => {
+  const old = new Date('2020-05-05T12:00:00Z');
+  const list = (fs = host.fs, dates: ListingDates = 'added'): ReturnType<typeof listDirectory> =>
+    listDirectory(fs, root, { logical: root, real: root }, dates);
+
+  it('an old file moved into the folder was added now', async () => {
+    const started = Date.now();
+    writeFileSync(join(outside, 'old.txt'), 'x');
+    // Setting an older modification date also moves the creation date back (APFS, HFS+).
+    utimesSync(join(outside, 'old.txt'), old, old);
+    expect((await host.fs.lstat(join(outside, 'old.txt'))).birthtimeMs).toBe(old.getTime());
+    renameSync(join(outside, 'old.txt'), join(root, 'old.txt'));
+    mkdirSync(join(root, 'folder'));
+    symlinkSync(join(root, 'old.txt'), join(root, 'link'));
+    symlinkSync('/nonexistent', join(root, 'broken'));
+
+    const listing = await list();
+    expect(listing.dates).toBe('added');
+    expect(listing.entries.map((entry) => entry.name).sort()).toEqual([
+      'broken',
+      'folder',
+      'link',
+      'old.txt',
+    ]);
+    // 2 s of tolerance: the volume's clock granularity.
+    for (const entry of listing.entries) {
+      expect(entry.addedMs).toBeGreaterThan(started - 2000);
+      expect(entry.addedMs).toBeLessThan(Date.now() + 2000);
+    }
+    const modified = await list(host.fs, 'modified');
+    const file = modified.entries.find((entry) => entry.name === 'old.txt');
+    expect(file?.mtimeMs).toBe(old.getTime());
+    expect(file?.addedMs).toBeUndefined();
+  });
+
+  it('falls back to the creation, then the modification date', async () => {
+    writeFileSync(join(root, 'a'), '');
+    utimesSync(join(root, 'a'), old, old);
+    const noDates = Object.create(host.fs) as HostFs;
+    noDates.addedTimes = () => Promise.resolve(new Map());
+    expect((await list(noDates)).entries[0]?.addedMs).toBe(old.getTime());
+    const born = Object.create(noDates) as HostFs;
+    born.lstat = async (path) => ({ ...(await host.fs.lstat(path)), birthtimeMs: 1000 });
+    expect((await list(born)).entries[0]?.addedMs).toBe(1000);
+    born.lstat = async (path) => ({ ...(await host.fs.lstat(path)), birthtimeMs: 0 });
+    expect((await list(born)).entries[0]?.addedMs).toBe(old.getTime());
+    born.lstat = async (path) => ({ ...(await host.fs.lstat(path)), birthtimeMs: 0, mtimeMs: 0 });
+    expect((await list(born)).entries[0]?.addedMs).toBeUndefined();
+  });
+
+  it('a host without added dates (SFTP) answers with modification dates and says so', async () => {
+    writeFileSync(join(root, 'a'), '');
+    utimesSync(join(root, 'a'), old, old);
+    const remote = Object.create(host.fs, { addedTimes: { value: undefined } }) as HostFs;
+    const listing = await list(remote);
+    expect(listing.dates).toBe('modified');
+    expect(listing.entries[0]).toMatchObject({ mtimeMs: old.getTime() });
+  });
+});
+
 describe('listDirectory: 10 000 entries', () => {
   it('lists a huge folder within the explorer budget', async () => {
     const big = join(root, 'big');
     mkdirSync(big);
     for (let i = 0; i < 10_000; i += 1) writeFileSync(join(big, `file-${i}.txt`), '');
     // Warm-up once (first touch of the folder), then measure.
-    await listDirectory(host.fs, big, { logical: root, real: root }, false);
+    await listDirectory(host.fs, big, { logical: root, real: root }, 'none');
     const started = performance.now();
-    const listing = await listDirectory(host.fs, big, { logical: root, real: root }, false);
+    const listing = await listDirectory(host.fs, big, { logical: root, real: root }, 'none');
     const plain = performance.now() - started;
     const detailed = performance.now();
-    await listDirectory(host.fs, big, { logical: root, real: root }, true);
+    await listDirectory(host.fs, big, { logical: root, real: root }, 'modified');
     const withStats = performance.now() - detailed;
+    const addedStarted = performance.now();
+    let stats = 0;
+    const counting = Object.create(host.fs) as HostFs;
+    counting.lstat = (path) => {
+      stats += 1;
+      return host.fs.lstat(path);
+    };
+    const byAdded = await listDirectory(counting, big, { logical: root, real: root }, 'added');
+    const withAdded = performance.now() - addedStarted;
+    expect(byAdded.entries.every((entry) => (entry.addedMs ?? 0) > 0)).toBe(true);
+    expect(stats).toBe(0); // one pass over the folder, no lstat per entry
     expect(listing.entries).toHaveLength(10_000);
     console.info(
-      `[perf] listDirectory 10 000 entries: ${plain.toFixed(1)} ms (with stats ${withStats.toFixed(1)} ms)`,
+      `[perf] listDirectory 10 000 entries: ${plain.toFixed(1)} ms (with stats ${withStats.toFixed(1)} ms, with added dates ${withAdded.toFixed(1)} ms)`,
     );
     // Generous bounds: other suites may load the machine; the measured numbers are logged.
     expect(plain).toBeLessThan(150);
     expect(withStats).toBeLessThan(600);
+    expect(withAdded).toBeLessThan(300);
   });
 });
 

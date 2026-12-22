@@ -39,7 +39,8 @@ let nextTransfer: (request: TransferRequest) => TransferResult = () => ({
 let systemClipboard: string[] = [];
 
 const explorerBridge = {
-  list: (_workspaceId: string, path: string) => ok<DirListing>({ path, entries: [] }),
+  list: (_workspaceId: string, path: string) =>
+    ok<DirListing>({ path, entries: [], dates: 'none' }),
   transfer: (request: TransferRequest) => {
     calls.transfers.push(request);
     return ok(nextTransfer(request));

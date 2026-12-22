@@ -12,9 +12,7 @@ import { useSettings } from '../../store/settings';
 import { pushToast } from '../../store/ui';
 import {
   activeTab,
-  addItemToPane,
   locateItem,
-  newId,
   replaceItemProps,
   setWorkspaceRecentFiles,
   useWorkspaces,
@@ -26,12 +24,12 @@ import { showRightSidebar } from '../../workbench/sidebars';
 import { focusInPane, registerFindHandler } from '../../workbench/find';
 import { openDiff } from '../../workbench/open';
 import { basename } from '../../workbench/paths';
-import { logWarning, reportError } from '../../workbench/report';
+import { reportError } from '../../workbench/report';
 import { openQuickOpen } from '../quickopen/state';
 import { openSearchItem } from '../search/open';
 import type * as ModelModule from './model';
 import type { EditorSession } from './model';
-import { keyFor, metaFor, registerBackups, useDocuments } from './store';
+import { keyFor, metaFor, useDocuments } from './store';
 import { isMarkdown, markdownViewOf, setMarkdownView, togglePreview } from './markdownMode';
 import { userMessage } from '../../workbench/errors';
 
@@ -201,38 +199,10 @@ export function pinItem(itemId: string): void {
 // Startup: hot-exit backups, renamed files
 // ---------------------------------------------------------------------------------------------
 
-function isShown(workspaceId: string, path: string): boolean {
-  const workspace = useWorkspaces.getState().workspaces.find((w) => w.id === workspaceId);
-  return (
-    workspace?.tabs.some((tab) => allItems(tab.layout).some((item) => filePathOf(item) === path)) ??
-    false
-  );
-}
-
-/** Restores unsaved buffers of the last session; ones no item shows any more are reopened. */
-async function restoreBackups(): Promise<void> {
+/** Unsaved buffers of the last session (see ./restoreBackups). */
+async function restoreUnsaved(): Promise<void> {
   const backups = await call(bridge.documents.listBackups());
-  if (backups.length === 0) return;
-  const workspaces = useWorkspaces.getState().workspaces;
-  const usable = backups.filter((backup) => workspaces.some((w) => w.id === backup.workspaceId));
-  for (const backup of backups) {
-    if (!usable.includes(backup))
-      logWarning(`keeping editor backup of ${backup.path}: its workspace no longer exists`);
-  }
-  registerBackups(usable);
-  for (const backup of usable) {
-    if (isShown(backup.workspaceId, backup.path)) continue;
-    const workspace = useWorkspaces.getState().workspaces.find((w) => w.id === backup.workspaceId);
-    const tab = workspace?.tabs.find((candidate) => candidate.id === workspace.activeTabId);
-    const item: PaneItemOf<'editor'> = {
-      id: newId(),
-      type: 'editor',
-      props: { path: backup.path, preview: false },
-    };
-    if (tab) addItemToPane(tab.id, tab.activePaneId, item);
-    else logWarning(`keeping editor backup of ${backup.path}: its workspace has no tab`);
-  }
-  pushToast({ level: 'info', key: 'editor.restoredBackups', params: { count: usable.length } });
+  if (backups.length > 0) await (await import('./restoreBackups')).restoreBackups(backups);
 }
 
 /** Items follow files the app renamed or moved (explorer), even when they were never shown. */
@@ -402,7 +372,7 @@ export function installEditorRuntime(): void {
   });
   trackRecentFiles();
   followMovedFiles();
-  restoreBackups().catch((error: unknown) => {
+  restoreUnsaved().catch((error: unknown) => {
     reportError('editor.readFailed', { name: 'backups', message: userMessage(error) }, error);
   });
 }

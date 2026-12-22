@@ -61,6 +61,28 @@ describe('session lifecycle', () => {
     expect((await d.client.request('info', { id: info.id })).pid).toBe(info.pid);
   });
 
+  it('reports an animated title a few times a second, and always the last one', async () => {
+    const d = await daemon();
+    const info = await shell(d);
+    const titles = (): string[] => [
+      ...new Set(
+        d.recorder.events.flatMap((e) =>
+          e.type === 'info' && e.info.title.startsWith('spin') ? [e.info.title] : [],
+        ),
+      ),
+    ];
+    const started = performance.now();
+    d.client.write(
+      info.id,
+      "i=0; while [ $i -lt 60 ]; do printf '\\033]0;spin-%s\\007' $i; i=$((i+1)); sleep 0.02; done; printf '\\033]0;spin-last\\007'\n",
+    );
+    await waitFor(() => titles().includes('spin-last'), { timeoutMs: 20_000 });
+    const elapsed = performance.now() - started;
+    // Every 250 ms, plus the refreshes once a second that output causes anyway.
+    expect(titles().length).toBeLessThanOrEqual(elapsed / 250 + elapsed / 1000 + 3);
+    expect(titles().length).toBeLessThan(60);
+  });
+
   it('reports precise errors', async () => {
     const d = await daemon();
     const args = createArgs('/bin/sh', ['-c', 'sleep 5']);

@@ -26,6 +26,8 @@ export interface FileStat {
    * path names it (symlinked parents, letter case, Unicode normalisation).
    */
   readonly inode?: number;
+  /** Creation time where the host knows it (local). */
+  readonly birthtimeMs?: number;
 }
 
 export interface DirEntry {
@@ -89,6 +91,12 @@ export interface CopyOptions {
    * cancel, an error or a lost connection leaves the destination as it was.
    */
   readonly overwrite?: boolean;
+  /**
+   * Local destinations: called when the new entry is ready to take its place, right before it
+   * does, to clear the destination (Replace moves the old item to the Trash). Until it resolves
+   * a moved source stays where it was, so no moment has the only copy under a temporary name.
+   */
+  readonly clearDestination?: () => Promise<void>;
   /** Aborting stops the copy and removes the partially written destination. */
   readonly signal?: AbortSignal;
   /** Called at most a few times per second and once at the end. */
@@ -103,6 +111,12 @@ export interface HostFs {
   writeFile(path: string, data: Uint8Array, options?: WriteFileOptions): Promise<void>;
   realpath(path: string): Promise<string>;
   readlink(path: string): Promise<string>;
+  /**
+   * When each entry of a folder was added to it (Finder's Date Added, ms) by name, read in one
+   * pass; only when `capabilities.addedDates`. Entries whose volume keeps no such date are
+   * missing (empty when nothing can be told); a symlink has its own date, not its target's.
+   */
+  addedTimes?(path: string): Promise<ReadonlyMap<string, number>>;
   mkdir(path: string, options?: MkdirOptions): Promise<void>;
   /**
    * Renames/moves within the host. Rejects with `exists` unless `overwrite`, except for a
@@ -200,6 +214,8 @@ export interface HostCapabilities {
    * hosts go through `exportLocal` (download) instead.
    */
   readonly localPaths: boolean;
+  /** Knows when an item was added to its folder (`HostFs.addedTimes`); SFTP has no such date. */
+  readonly addedDates: boolean;
 }
 
 export interface Host {
@@ -252,6 +268,8 @@ export const HOST_ERROR_CODES = [
   'aborted',
   'unavailable',
   'invalid-argument',
+  /** A move to another volume is complete, but its source changed meanwhile: that part was kept. */
+  'source-changed',
   'io',
 ] as const;
 export type HostErrorCode = (typeof HOST_ERROR_CODES)[number];

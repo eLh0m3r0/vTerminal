@@ -17,6 +17,7 @@ import { settingsService } from './services/settings';
 import { sshService } from './services/ssh';
 import { stateService } from './services/state';
 import { systemService } from './services/system';
+import { updatesService } from './services/updates';
 import { usageService } from './services/usage';
 import { workspacesService } from './services/workspaces';
 
@@ -36,6 +37,7 @@ export const services = {
   agents: agentsService,
   appearance: appearanceService,
   usage: usageService,
+  updates: updatesService,
 } as const;
 
 export type Services = typeof services;

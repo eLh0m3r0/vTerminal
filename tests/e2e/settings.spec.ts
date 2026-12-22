@@ -357,6 +357,35 @@ test('privacy panel shows live memory of the app and the session service; Help m
   }
 });
 
+test('updates: Settings › General shows the version and the toggle; a development build never checks', async () => {
+  const vt = await launchWithWorkspace();
+  try {
+    const { page, app, home } = vt;
+    await openSettings(page, 'general');
+    const panel = page.locator('.info-panel[data-update-state]');
+    await expect(panel).toHaveAttribute('data-update-state', 'unavailable');
+    const version = await app.evaluate(({ app: electronApp }) => electronApp.getVersion());
+    await expect(panel).toContainText(version);
+    await expect(panel).toContainText('only available in the installed vTerminal');
+    // No check button where nothing can be checked.
+    await expect(panel.locator('button')).toHaveCount(0);
+    await row(page, 'updates.automatic').getByRole('switch').click();
+    await expect.poll(() => settingsFile(home)['updates.automatic']).toBe(false);
+    await page.keyboard.press('Escape');
+    // App menu › Check for Updates… says why nothing happens; "Restart to Update" is not offered.
+    const items = await app.evaluate(({ Menu }) => {
+      const menu = Menu.getApplicationMenu();
+      const check = menu?.getMenuItemById('app.checkForUpdates');
+      (check?.click as (() => void) | undefined)?.();
+      return [check?.label, menu?.getMenuItemById('app.restartToUpdate')?.label ?? null];
+    });
+    expect(items).toEqual(['Check for Updates…', null]);
+    await expect(page.locator('[data-toast-key="notices.updateDevelopment"]')).toBeVisible();
+  } finally {
+    await vt.dispose();
+  }
+});
+
 test('settings and the command palette work without any workspace', async () => {
   const vt = await launchApp({ settings: { 'appearance.colorScheme': 'dark' } });
   try {

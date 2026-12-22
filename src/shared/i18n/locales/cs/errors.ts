@@ -26,6 +26,8 @@ export default {
     aborted: 'bylo to zrušeno',
     unavailable: 'teď to není dostupné',
     'invalid-argument': 'tady to není možné',
+    'source-changed':
+      'položka je přesunutá, ale co se v ní mezitím změnilo, zůstalo i na původním místě',
     io: 'disk nebo připojení ohlásily chybu',
     'invalid-arguments': 'požadavek nebyl platný',
     forbidden: 'to není povoleno',

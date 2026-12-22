@@ -31,6 +31,11 @@ export default {
     one: 'Restored {count} unsaved file from the last session.',
     other: 'Restored {count} unsaved files from the last session.',
   }),
+  orphanedBackups: plural({
+    one: 'Unsaved changes to {count} file are kept, but its workspace is gone. Open a folder that contains {path} to get them back.',
+    other:
+      'Unsaved changes to {count} files are kept, but their workspaces are gone. Open a folder that contains them to get them back, for example for {path}.',
+  }),
   state: {
     missing: { title: 'File not found', body: '{path} does not exist (anymore).' },
     directory: { title: 'This is a folder', body: '{path} is a folder, not a file.' },

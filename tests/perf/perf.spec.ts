@@ -109,6 +109,8 @@ function startupEnv(home: string): Record<string, string> {
   return {
     ...out,
     VTERM_HOME: home,
+    // The release build updates itself: no update check against GitHub from a measurement.
+    VTERM_NO_UPDATE_CHECK: '1',
     ZDOTDIR: join(home, 'zdotdir'),
     CLAUDE_CONFIG_DIR: join(home, 'no-claude'),
     CODEX_HOME: join(home, 'no-codex'),

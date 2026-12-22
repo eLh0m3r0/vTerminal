@@ -12,7 +12,8 @@ export const explorerSettings = {
   /** Git-ignored entries: shown dimmed, or hidden. */
   'explorer.gitIgnored': setting(v.oneOf(['dim', 'hide']), 'dim'),
   'explorer.gitDecorations': setting(v.boolean(), true),
-  'explorer.sort': setting(v.oneOf(['name', 'type', 'modified']), 'name'),
+  /** By a date (modified, added to its folder): newest first, folders and files together. */
+  'explorer.sort': setting(v.oneOf(['name', 'type', 'modified', 'added']), 'name'),
   /** Reveal and highlight the working directory of the active terminal. */
   'explorer.followTerminalCwd': setting(v.boolean(), true),
   /** Ask before moving items to the Trash (remote deletes always ask). */

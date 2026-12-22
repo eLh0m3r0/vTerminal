@@ -91,10 +91,35 @@ export const DENY = [
   { name: 'internal status log', pattern: /STATU[S]\.md/ },
   { name: 'design study', pattern: /DESIGN-REFERENC[E]/ },
   { name: 'private key', pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ },
+  // A signing secret written out instead of read from the repository secrets.
+  {
+    name: 'signing secret value',
+    pattern:
+      /VTERM_SIGNING_(P12_BASE64|P12_PASSWORD|KEYCHAIN_PASSWORD)\s*[:=]\s*['"]?[A-Za-z0-9+/]{12,}/,
+  },
   { name: 'GitHub token', pattern: /\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{20,}/ },
   { name: 'Anthropic key', pattern: /\bsk-ant-[A-Za-z0-9_-]{16,}/ },
   { name: 'AWS access key', pattern: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'Slack token', pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}/ },
+];
+
+/**
+ * Files that hold or may hold signing keys and certificates (the release certificate lives in
+ * ~/.vterminal-signing and in the public repository's secrets, never in a file of the export).
+ * Any exported path like these fails the gate, whatever its content.
+ */
+export const KEY_FILES = [
+  '**/*.p12',
+  '**/*.pfx',
+  '**/*.pem',
+  '**/*.key',
+  '**/*.p8',
+  '**/*.cer',
+  '**/*.der',
+  '**/*.keychain',
+  '**/*.keychain-db',
+  '**/*.mobileprovision',
+  '**/*.provisionprofile',
 ];
 
 /** This file has to name the paths EXCLUDE keeps out; nothing else is exempt anywhere. */
@@ -258,7 +283,10 @@ export function brokenLinks(path, text, exists) {
   return broken;
 }
 
-/** The gate over a whole export: deny-list hits in every file plus broken Markdown links. */
+/**
+ * The gate over a whole export: key material files, deny-list hits in every file plus broken
+ * Markdown links.
+ */
 export function gate(files, deny = DENY, exempt = GATE_EXEMPT) {
   const paths = new Set(files.map((file) => file.path));
   const folders = new Set();
@@ -272,6 +300,8 @@ export function gate(files, deny = DENY, exempt = GATE_EXEMPT) {
   const exists = (path) => paths.has(path) || folders.has(path) || path === '.';
   const hits = [];
   for (const file of files) {
+    if (matchesAny(file.path, KEY_FILES))
+      hits.push({ path: file.path, line: 0, rule: 'key material file', text: '' });
     hits.push(...scanText(file.path, file.text, deny, exempt));
     if (!file.binary && file.path.endsWith('.md'))
       hits.push(...brokenLinks(file.path, file.text, exists));

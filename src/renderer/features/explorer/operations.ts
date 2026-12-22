@@ -42,6 +42,8 @@ import { rebasePaths } from '@shared/explorer/tree';
 import { errorDetail, userMessage } from '../../workbench/errors';
 import { errorMessageKey } from '@shared/errors';
 
+export { showSortMenu, showViewMenu } from './headerMenus';
+
 // ------------------------------------------------------------------------------------------
 // Feedback
 // ------------------------------------------------------------------------------------------

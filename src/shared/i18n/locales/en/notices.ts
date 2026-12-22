@@ -27,4 +27,12 @@ export default {
     'settings.json was written by a newer version of vTerminal; unknown settings are kept.',
   saveFailed: 'Could not save {file}: {message}',
   openFailed: 'Could not open {target}: {message}',
+  updateReady: 'vTerminal {version} is ready. It installs when you quit.',
+  updateRestart: 'Restart to Update',
+  updateNone: 'vTerminal {version} is up to date.',
+  updateDownloading: 'Downloading vTerminal {version}. You will be told when it is ready.',
+  updateFailed: 'Could not check for updates. Try again later; details are in the log.',
+  updateDevelopment: 'Updates are only available in the installed vTerminal.',
+  updateUnsigned:
+    'This build of vTerminal cannot update itself; download new versions from GitHub.',
 } as const satisfies MessageTree;

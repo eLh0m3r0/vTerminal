@@ -28,6 +28,10 @@ export interface Notice {
    * and shows the raw message as secondary detail (@shared/errors).
    */
   readonly error?: ErrorInfo;
+  /** Stays until dismissed (info and warnings otherwise leave after a few seconds). */
+  readonly sticky?: boolean;
+  /** A button that runs a `scope: 'main'` command (e.g. "Restart to Update"). */
+  readonly action?: { readonly key: MessageKey; readonly command: string };
 }
 
 export const appService = defineService(

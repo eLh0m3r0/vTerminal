@@ -812,9 +812,9 @@ export class SftpFs implements HostFs {
     return this.copyIn(localEndpoint, localPath, to, options);
   }
 
-  exportLocal(from: string, localPath: string, options: CopyOptions = {}): Promise<void> {
+  async exportLocal(from: string, localPath: string, options: CopyOptions = {}): Promise<void> {
     requireAbsolute(from);
     requireAbsolute(localPath);
-    return copyTree(this.endpoint, from, localEndpoint, localPath, options);
+    await copyTree(this.endpoint, from, localEndpoint, localPath, options);
   }
 }

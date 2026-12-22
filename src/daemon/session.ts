@@ -50,6 +50,8 @@ const FOLLOW_UP_DELAYS_MS = [60, 400];
 const OUTPUT_THROTTLE_MS = 1000;
 /** Notification sequences closer together than this are dropped (a flood must not flood events). */
 const NOTIFY_THROTTLE_MS = 250;
+/** Title changes are reported at most this often (agents animate a spinner in the title). */
+const TITLE_THROTTLE_MS = 250;
 const KILL_GRACE_MS = 2000;
 /** Longest stretch a snapshot serialises before letting other sessions run. */
 const SERIALIZE_SLICE_MS = 4;
@@ -190,6 +192,9 @@ export class Session {
   private readonly exitWaiters: (() => void)[] = [];
   private readonly pendingParsed = new Set<() => void>();
   dirty = false;
+  /** Monotonic times of the last output and of the last snapshot (null: none yet). */
+  private lastOutputAt = Number.NEGATIVE_INFINITY;
+  private lastSnapshotAt: number | null = null;
 
   private constructor(
     args: CreateArgs,
@@ -323,7 +328,7 @@ export class Session {
     });
     this.term.onTitleChange((title) => {
       this.title = clip(title, MAX_TITLE_CHARS);
-      this.refreshInfo();
+      this.titleChanged();
     });
     this.term.onBell(() => {
       this.deps.emit({ type: 'bell', id: this.id });
@@ -485,6 +490,7 @@ export class Session {
       this.deps.onDirty(this);
     }
     const now = this.clock();
+    this.lastOutputAt = now;
     if (now - this.lastActivityAt >= OUTPUT_THROTTLE_MS) {
       this.lastActivityAt = now;
       this.deps.emit({ type: 'activity', id: this.id });
@@ -545,6 +551,24 @@ export class Session {
 
   private followUpTimers: NodeJS.Timeout[] = [];
   private trailingTimer: NodeJS.Timeout | null = null;
+  private titleTimer: NodeJS.Timeout | null = null;
+  private lastTitleAt = Number.NEGATIVE_INFINITY;
+
+  /** The first change is reported at once, those right after it together, the last one always. */
+  private titleChanged(): void {
+    if (this.titleTimer !== null) return;
+    const wait = TITLE_THROTTLE_MS - (this.clock() - this.lastTitleAt);
+    if (wait <= 0) {
+      this.lastTitleAt = this.clock();
+      this.refreshInfo();
+      return;
+    }
+    this.titleTimer = setTimeout(() => {
+      this.titleTimer = null;
+      this.lastTitleAt = this.clock();
+      this.refreshInfo();
+    }, wait);
+  }
 
   /**
    * Output inside the throttle window still gets one refresh at its end (QA Q4): a shell's
@@ -757,11 +781,24 @@ export class Session {
     this.dirty = true;
   }
 
+  /**
+   * Whether a dirty session's snapshot is due: once it has been quiet for `quietMs`, when it has
+   * none yet, and at the latest `maxMs` after the last one. Rewriting the whole scrollback of
+   * an agent that never stops printing every minute would be most of the daemon's work.
+   */
+  snapshotDue(quietMs: number, maxMs: number): boolean {
+    if (!this.dirty) return false;
+    if (this.lastSnapshotAt === null || this.exited) return true;
+    const now = this.clock();
+    return now - this.lastOutputAt >= quietMs || now - this.lastSnapshotAt >= maxMs;
+  }
+
   /** A disk snapshot with at most `scrollback` rows above the screen. */
   async snapshot(scrollback: number): Promise<SnapshotData> {
     // Output after the snapshot's point in the stream makes the session dirty again.
     const captured = await this.capture(scrollback, () => {
       this.dirty = false;
+      this.lastSnapshotAt = this.clock();
     });
     return {
       id: this.id,
@@ -827,6 +864,8 @@ export class Session {
     for (const timer of this.followUpTimers.splice(0)) clearTimeout(timer);
     if (this.trailingTimer !== null) clearTimeout(this.trailingTimer);
     this.trailingTimer = null;
+    if (this.titleTimer !== null) clearTimeout(this.titleTimer);
+    this.titleTimer = null;
     this.attachments.clear();
     this.held = null;
     for (const resolve of this.exitWaiters.splice(0)) resolve();

@@ -38,6 +38,8 @@
 #include <sys/xattr.h>
 #include <unistd.h>
 
+#include "common.h"
+
 typedef enum { COPY_XATTRS, COPY_METADATA, SET_XATTR } Operation;
 
 typedef struct {
@@ -80,7 +82,7 @@ static void Execute(napi_env env, void *data) {
   if (result != 0) job->error = errno != 0 ? errno : EIO;
 }
 
-static const char *errno_code(int error) {
+const char *errno_code(int error) {
   switch (error) {
     case ENOENT:
       return "ENOENT";
@@ -140,8 +142,7 @@ static void Complete(napi_env env, napi_status status, void *data) {
   free(job);
 }
 
-/* A non-empty string argument as a fresh C string, or NULL (a TypeError is pending then). */
-static char *string_arg(napi_env env, napi_value value, int absolute) {
+char *string_arg(napi_env env, napi_value value, int absolute) {
   napi_valuetype type;
   size_t length = 0;
   if (napi_typeof(env, value, &type) != napi_ok || type != napi_string ||

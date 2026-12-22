@@ -33,8 +33,8 @@ export const transferRequest = v.object({
 export const explorerService = defineService(
   'explorer',
   {
-    /** `details`: include size and modification time (needed to sort by date). */
-    list: invoke(workspaceId, path, v.boolean()).returns<DirListing>(),
+    /** The last argument: which dates the sort order needs (`ListingDates`). */
+    list: invoke(workspaceId, path, v.oneOf(['none', 'modified', 'added'])).returns<DirListing>(),
     /** Starts the recursive watcher of the workspace root (idempotent). */
     watch: invoke(workspaceId).returns<RootStatus>(),
     unwatch: send(workspaceId),

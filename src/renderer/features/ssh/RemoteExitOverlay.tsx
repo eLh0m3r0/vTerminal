@@ -1,7 +1,8 @@
 /**
  * Shown over an SSH terminal whose ssh process ended: the reason (ssh's last message), and
  * "Reconnect (↩)" / "Close (⌘W)". With `ssh.autoReconnect` a dropped connection (ssh exit 255)
- * is retried with exponential backoff; attempts reset once the host is connected again.
+ * is retried with exponential backoff; attempts reset once the host is connected again. A saved
+ * command is never run again by itself (SPEC §4.2): its terminal only offers the button.
  */
 import { useEffect, useState } from 'react';
 import { formatKeybinding } from '@shared/commands/keybinding';
@@ -10,33 +11,7 @@ import { keybindingFor } from '../../commands/registry';
 import { isSshReport } from '@shared/ssh/connection';
 import { useT } from '../../i18n';
 import { useSettings } from '../../store/settings';
-import { useSsh } from './store';
-
-/** ssh's exit status for "the connection failed or dropped". */
-export const SSH_CONNECTION_ERROR = 255;
-export const BACKOFF_SECONDS = [1, 2, 4, 8, 16, 30] as const;
-
-const attempts = new Map<string, { readonly host: string; count: number }>();
-
-/** Delay before automatic attempt number `attempt` (0-based); null once we give up. */
-export function backoffSeconds(attempt: number): number | null {
-  return BACKOFF_SECONDS[attempt] ?? null;
-}
-
-/** Resets the attempt counters of a host's sessions (called when it is connected again). */
-export function resetReconnectAttempts(host: string): void {
-  for (const [session, entry] of attempts) if (entry.host === host) attempts.delete(session);
-}
-
-/** Clears a host's attempt counters whenever it becomes connected. Call once at startup. */
-export function installReconnectReset(): void {
-  useSsh.subscribe((state, previous) => {
-    for (const [target, status] of Object.entries(state.statuses)) {
-      if (status.state === 'connected' && previous.statuses[target]?.state !== 'connected')
-        resetReconnectAttempts(target);
-    }
-  });
-}
+import { BACKOFF_SECONDS, SSH_CONNECTION_ERROR, attempts, backoffSeconds } from './reconnect';
 
 export interface RemoteExitOverlayProps {
   readonly sessionId: string;
@@ -44,6 +19,8 @@ export interface RemoteExitOverlayProps {
   readonly exit: { readonly code: number | null; readonly signal: number | null };
   /** Last line the terminal showed (usually ssh's own message). */
   readonly reason: string;
+  /** The terminal runs a saved command, which only the user may start again. */
+  readonly savedCommand: boolean;
   readonly onReconnect: () => void;
   readonly onClose: () => void;
 }
@@ -53,11 +30,12 @@ export function RemoteExitOverlay({
   host,
   exit,
   reason,
+  savedCommand,
   onReconnect,
   onClose,
 }: RemoteExitOverlayProps): React.JSX.Element {
   const t = useT();
-  const auto = useSettings((state) => state.values['ssh.autoReconnect']);
+  const auto = useSettings((state) => state.values['ssh.autoReconnect']) && !savedCommand;
   const dropped = exit.code === SSH_CONNECTION_ERROR || (exit.signal !== null && exit.signal !== 0);
   // The pending automatic attempt: its delay and when the countdown started.
   const [pending, setPending] = useState<{ readonly delay: number; readonly since: number } | null>(

@@ -4,6 +4,10 @@
  * and closed when the last one goes. Watching the directory (not the file) survives atomic
  * replaces by other editors (write temp + rename), which swap the file's inode.
  *
+ * A folder that cannot be watched (missing, or its watcher failed) is tried again whenever the set
+ * changes and every few seconds; once it can be, its documents are reported as changed, since
+ * nothing was noticed meanwhile.
+ *
  * Events are debounced per path; consumers re-read the file and decide what changed.
  */
 import { watch as fsWatch, type FSWatcher } from 'node:fs';
@@ -32,11 +36,13 @@ interface DirectoryWatch {
 export class DocumentWatcher {
   private readonly directories = new Map<string, DirectoryWatch>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
+  private retryTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly factory: WatchFactory,
     private readonly onChange: (path: string) => void,
     private readonly debounceMs = 60,
+    private readonly retryMs = 5000,
   ) {}
 
   /**
@@ -70,6 +76,29 @@ export class DocumentWatcher {
       }
       this.directories.set(directory, { handle: this.open(directory), names });
     }
+    this.retry();
+  }
+
+  /** Tries the folders without a watcher again, now and (while there are any) in a while. */
+  private retry(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    let missing = false;
+    for (const [directory, watch] of [...this.directories]) {
+      if (watch.handle) continue;
+      const handle = this.open(directory);
+      if (handle) {
+        this.directories.set(directory, { handle, names: watch.names });
+        this.event(directory, null);
+      } else missing = true;
+    }
+    if (missing) this.retryLater();
+  }
+
+  private retryLater(): void {
+    this.retryTimer ??= setTimeout(() => {
+      this.retry();
+    }, this.retryMs).unref();
   }
 
   private open(directory: string): { close(): void } | null {
@@ -85,10 +114,11 @@ export class DocumentWatcher {
           const watch = this.directories.get(directory);
           watch?.handle?.close();
           if (watch) this.directories.set(directory, { handle: null, names: watch.names });
+          this.retryLater();
         },
       );
     } catch {
-      // Directory missing or not watchable: the renderer still re-checks on window focus.
+      // Missing or not watchable: tried again (see `retry`).
       return null;
     }
   }
@@ -123,6 +153,8 @@ export class DocumentWatcher {
   dispose(): void {
     for (const watch of this.directories.values()) watch.handle?.close();
     this.directories.clear();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
   }

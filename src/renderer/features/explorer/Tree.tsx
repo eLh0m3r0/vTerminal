@@ -8,6 +8,7 @@ import { useT } from '../../i18n';
 import { useSettings } from '../../store/settings';
 import { entryAt } from './commands';
 import { showContextMenu } from './contextMenu';
+import { dateGroupLabel } from './dateGroupLabel';
 import {
   beginDrag,
   dragOver,
@@ -42,6 +43,7 @@ import {
   viewOf,
   type WorkspaceTree,
 } from './store';
+import { useDayChange } from './today';
 
 const OVERSCAN = 8;
 const TYPEAHEAD_RESET_MS = 700;
@@ -56,6 +58,8 @@ export interface TreeProps {
 
 export function Tree({ workspace, tree }: TreeProps): React.JSX.Element {
   const t = useT();
+  const locale = useSettings((state) => state.translator.locale);
+  useDayChange();
   const rows = useRows(workspace.id);
   const selection = useView(workspace.id, (view) => view.selection);
   const cursor = useView(workspace.id, (view) => view.cursor);
@@ -146,11 +150,13 @@ export function Tree({ workspace, tree }: TreeProps): React.JSX.Element {
       const element = scroller.current;
       if (!element || index < 0) return;
       const top = index * height;
-      if (top < element.scrollTop) element.scrollTop = top;
+      // Going up to the first entry of a date group shows its header too.
+      const above = display[index - 1]?.kind === 'group' ? height : 0;
+      if (top - above < element.scrollTop) element.scrollTop = top - above;
       else if (top + height > element.scrollTop + element.clientHeight)
         element.scrollTop = top + height - element.clientHeight;
     },
-    [height],
+    [display, height],
   );
 
   useEffect(() => {
@@ -462,6 +468,20 @@ export function Tree({ workspace, tree }: TreeProps): React.JSX.Element {
               requestFocus();
             }}
           />
+        </div>,
+      );
+      continue;
+    }
+    if (row.kind === 'group') {
+      // No data-path: clicks, drops and the context menu treat it as blank space (the root).
+      visible.push(
+        <div
+          key={rowKey(row)}
+          className="explorer-group"
+          role="presentation"
+          style={{ transform: `translateY(${top}px)` }}
+        >
+          {dateGroupLabel(row.group, t, locale)}
         </div>,
       );
       continue;

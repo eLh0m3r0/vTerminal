@@ -485,3 +485,13 @@ export function readText(path: string): string | null {
     return null;
   }
 }
+
+/** Runs a command from the palette by (the start of) its name. */
+export async function runFromPalette(page: Page, query: string): Promise<void> {
+  await page.keyboard.press('Shift+Meta+P');
+  const input = page.locator('.palette input');
+  await expect(input).toBeFocused();
+  await input.fill(query);
+  await expect(page.locator('.palette__option').first()).toContainText(query);
+  await page.keyboard.press('Enter');
+}

@@ -19,7 +19,9 @@ answered, and confirmed problems are fixed in the next release. Only the latest 
   Markdown, remote listings, drag payloads.
 - The session service (`vtermd`) accepting a connection from another user, or crashing on input.
 - Git calls made by the app running a program chosen by a repository.
-- The app making a network request or connection of its own.
+- The app making a network request or connection of its own (beyond the update check: HTTPS to
+  GitHub Releases, `docs/SPEC.md` §9a), or installing an update not signed with vTerminal's
+  certificate.
 - The packaged app: fuses, entitlements or signature not matching what the README states.
 
 ## Out of scope, by design
@@ -33,11 +35,14 @@ These are documented trade-offs, not vulnerabilities:
   therefore effectively available to every process running as you.
 - **Programs you run in a terminal** use the network, the clipboard (OSC 52 writes, after
   asking) and your files as they always would.
-- **Ad-hoc signing.** Releases are not notarized and carry no Developer ID. The hardened runtime
-  needs two entitlements: `com.apple.security.cs.allow-jit` (V8) and
-  `com.apple.security.cs.disable-library-validation`, without which macOS refuses the ad-hoc
-  signed native modules (library validation demands a Team ID). Verify downloads with the SHA-256
-  published with each release.
+- **Self-signed, not notarized.** Releases are signed with vTerminal's own certificate (not an
+  Apple Developer ID; not notarized). Updates are accepted only when signed with that same
+  certificate (Squirrel.Mac checks the app's designated requirement), with a SHA-512 from the
+  release's `latest-mac.yml`; the certificate's key is not in the repository. The hardened
+  runtime needs two entitlements: `com.apple.security.cs.allow-jit` (V8) and
+  `com.apple.security.cs.disable-library-validation`, without which macOS refuses the native
+  modules (library validation demands a Team ID). Verify downloads with the SHA-256 published
+  with each release.
 - **Snapshots and backups** in `~/Library/Application Support/vTerminal/` contain what your
   terminals showed and your unsaved editor text, protected by your user account's file
   permissions like any other file in your home folder.

@@ -28,4 +28,13 @@ export default {
     'Soubor settings.json zapsala novější verze aplikace vTerminal; neznámá nastavení zůstávají zachována.',
   saveFailed: 'Soubor {file} se nepodařilo uložit: {message}',
   openFailed: 'Nepodařilo se otevřít {target}: {message}',
+  updateReady: 'vTerminal {version} je připravený. Nainstaluje se, až aplikaci ukončíte.',
+  updateRestart: 'Restartovat a aktualizovat',
+  updateNone: 'vTerminal {version} je aktuální.',
+  updateDownloading: 'Stahuje se vTerminal {version}. Až bude připravený, dáme vědět.',
+  updateFailed:
+    'Aktualizace se nepodařilo zkontrolovat. Zkuste to později; podrobnosti jsou v logu.',
+  updateDevelopment: 'Aktualizace jsou k dispozici jen v nainstalované aplikaci vTerminal.',
+  updateUnsigned:
+    'Toto sestavení aplikace vTerminal se neumí samo aktualizovat; nové verze stáhněte z GitHubu.',
 } satisfies LocaleOf<typeof en>;

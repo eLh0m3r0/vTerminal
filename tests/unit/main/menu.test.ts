@@ -18,6 +18,7 @@ function build(
     overrides?: KeybindingOverrides;
     isPackaged?: boolean;
     settings?: Partial<Settings>;
+    hiddenCommands?: ReadonlySet<string>;
   } = {},
 ): Built {
   const ran: string[] = [];
@@ -29,6 +30,7 @@ function build(
     settings: { ...defaultSettings(), ...options.settings },
     runCommand: (id) => ran.push(id),
     setSetting: (key, value) => set.push([key, value]),
+    ...(options.hiddenCommands ? { hiddenCommands: options.hiddenCommands } : {}),
   });
   return { template, ran, set };
 }
@@ -119,6 +121,28 @@ describe('application menu', () => {
     expect(app.slice(-2).map((item) => item.id)).toEqual(['app.quitAndEndSessions', 'app.quit']);
     expect(app[0]?.role).toBe('about');
     expect(app.some((item) => item.id === 'app.openSettings')).toBe(true);
+  });
+
+  it('offers "Check for Updates…" after About, or "Restart to Update" while one is ready', () => {
+    const checking = submenu(
+      build({ hiddenCommands: new Set(['app.restartToUpdate']) }).template[0],
+    );
+    expect(checking.slice(0, 3).map((item) => item.id ?? item.role ?? item.type)).toEqual([
+      'about',
+      'separator',
+      'app.checkForUpdates',
+    ]);
+    expect(checking.find((item) => item.id === 'app.checkForUpdates')?.label).toBe(
+      'Check for Updates…',
+    );
+    expect(checking.some((item) => item.id === 'app.restartToUpdate')).toBe(false);
+    const ready = submenu(build({ hiddenCommands: new Set(['app.checkForUpdates']) }).template[0]);
+    expect(ready[2]?.id).toBe('app.restartToUpdate');
+    expect(ready.some((item) => item.id === 'app.checkForUpdates')).toBe(false);
+    const cs = submenu(
+      build({ locale: 'cs', hiddenCommands: new Set(['app.restartToUpdate']) }).template[0],
+    );
+    expect(cs[2]?.label).toBe('Vyhledat aktualizace…');
   });
 
   it('hides developer commands in packaged builds', () => {

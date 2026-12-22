@@ -1,7 +1,8 @@
 # vTerminal
 
 **A macOS terminal workspace for running many projects and AI coding agents side by side —
-with sessions that survive the window, and no network connections of its own.**
+with sessions that survive the window, and no network connections of its own beyond an update
+check you can turn off.**
 
 [![CI](https://github.com/eLh0m3r0/vTerminal/actions/workflows/ci.yml/badge.svg)](https://github.com/eLh0m3r0/vTerminal/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/eLh0m3r0/vTerminal)](https://github.com/eLh0m3r0/vTerminal/releases/latest)
@@ -20,8 +21,9 @@ end to end.
 
 ## Why
 
-- **Private by construction.** vTerminal makes no requests and opens no connections of its own:
-  no telemetry, update checks, crash reports, remote fonts or CDNs. Chromium's background
+- **Private by construction.** The only requests vTerminal makes itself are its update checks,
+  which ask GitHub Releases for a newer version (Settings › General › Updates; they can be turned
+  off): no telemetry, crash reports, remote fonts or CDNs. Chromium's background
   networking and component updates are switched off, every renderer request that is not the
   app's own protocol is cancelled, the CSP starts from `default-src 'none'` and every permission
   request is denied. An end-to-end test runs a full session with Chromium's network log on and
@@ -85,9 +87,9 @@ macOS 14 or later). Each release also lists the archive's SHA-256; to check it:
 `shasum -a 256 vTerminal-*-mac-arm64.zip`.
 
 1. Unzip the archive and move `vTerminal.app` to `/Applications`.
-2. Open it. The build is ad-hoc signed and **not notarized** (there is no Apple Developer ID
-   behind it), so macOS refuses the first launch. Close the warning without moving the app to
-   the Trash.
+2. Open it. The build is signed with vTerminal's own certificate but **not notarized** (there
+   is no Apple Developer ID behind it), so macOS refuses the first launch. Close the warning
+   without moving the app to the Trash.
 3. Open **System Settings › Privacy & Security**, scroll down to the message about vTerminal
    and click **Open Anyway**, then choose **Open** in the warning that follows (macOS may ask
    for your password). From then on vTerminal opens like any other app.
@@ -101,11 +103,21 @@ xattr -dr com.apple.quarantine /Applications/vTerminal.app
 
 Only do either for a download you trust — for example one whose checksum matches the release.
 
-<!-- install:end -->
+### Updating
 
-To update, quit vTerminal and replace the app. Terminals keep running meanwhile; when the
-session service of the old version is still running, the new one offers to restart it (terminals
-then come back from their snapshots) or to keep it for now.
+vTerminal updates itself: it checks GitHub Releases at start and every four hours, downloads a
+new version in the background and installs it when you quit — or at once with **Restart to
+Update** in the notice, in the vTerminal menu or in Settings › General › Updates (also **Check
+for Updates…** and the switch that turns automatic updates off). Terminals keep running through
+the restart; when the new version finds the old version's session service still running, it
+offers to restart it — **Not Now** keeps the programs in your terminals running. An update is
+installed only when it is signed with the same certificate as the app.
+
+**Coming from 0.2.0 or older:** those versions were signed ad hoc and cannot update themselves.
+Install the new version by hand once, as above (quit vTerminal and replace the app); from then on
+updates are automatic.
+
+<!-- install:end -->
 
 ## Keyboard shortcuts
 
@@ -350,7 +362,8 @@ The service quits by itself 30 s after its last session and client are gone.
   shells still get your full environment.
 - **Electron fuses and signing**: `runAsNode`, `NODE_OPTIONS` and the Node inspector are off in
   the release build; ASAR integrity validation is on; hardened runtime with two entitlements
-  (JIT, and loading the ad-hoc-signed native modules). The app refuses to start with switches
+  (JIT, and loading native modules signed without an Apple Team ID). The app refuses to start
+  with switches
   that disable Chromium's sandbox.
 - **Git calls made by the app** (branch, status, the `HEAD` version of a file) never run programs
   chosen by a repository: no hooks, fsmonitor, filter drivers, submodule recursion, lazy fetches
@@ -452,9 +465,10 @@ macOS verifies the new signature once.
 
 ## Known limitations
 
-- **Not notarized.** Releases are ad-hoc signed without an Apple Developer ID, so Gatekeeper
-  needs the one-time approval described under [Download](#download). macOS privacy permissions
-  are tied to the signature, so they are asked for again after installing a new build.
+- **Not notarized.** Releases are signed with vTerminal's own (self-signed) certificate, not an
+  Apple Developer ID, so Gatekeeper needs the one-time approval described under
+  [Download](#download). macOS privacy permissions are tied to the signature, so they may be asked
+  for again after an update.
 - macOS on Apple silicon only; no Windows, Linux or Intel builds.
 - SSH: remote folders do not update live (SFTP has no change notifications; they refresh on
   window focus, after vTerminal's own operations and on Refresh); remote shells get no shell

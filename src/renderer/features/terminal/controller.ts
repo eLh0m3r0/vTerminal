@@ -142,6 +142,8 @@ export class TerminalController {
   private disposed = false;
   /** Increases with every attach, so a replay of an older one stops. */
   private attachGeneration = 0;
+  /** The process ended while it was being attached: newer than the info the attach returns. */
+  private exitWhileAttaching: TerminalView['exit'] = null;
   private queue: Uint8Array[] = [];
   /**
    * Input typed before the session was live: sent in order, exactly once, when it is — but only
@@ -346,6 +348,9 @@ export class TerminalController {
 
   /** Attaches (or re-attaches after a connection loss / restart) and replays the snapshot. */
   async attach(mode: 'open' | 'restart'): Promise<void> {
+    // A restart may still be ending the old process; that exit is not the new one's.
+    const oldMayEnd = mode === 'restart' && this.view.exit === null;
+    this.exitWhileAttaching = null;
     this.update({
       phase: 'attaching',
       error: null,
@@ -369,6 +374,7 @@ export class TerminalController {
         mode === 'restart' ? bridge.sessions.restart(args) : bridge.sessions.open(args),
       );
       if (!current()) return;
+      if (oldMayEnd) this.exitWhileAttaching = null;
       const { attach } = result;
       this.term.reset();
       this.prompts.splice(0).forEach((marker) => {
@@ -383,14 +389,13 @@ export class TerminalController {
       this.hooks.attached();
       const queued = this.queue;
       this.queue = [];
-      this.update({
-        phase: 'live',
-        origin: result.origin,
-        exit:
-          attach.info.status === 'exited'
-            ? { code: attach.info.exitCode, signal: attach.info.exitSignal }
-            : null,
-      });
+      const exit =
+        this.newerExit() ??
+        (attach.info.status === 'exited'
+          ? { code: attach.info.exitCode, signal: attach.info.exitSignal }
+          : null);
+      if (exit) markExited(this.binding.sessionId, exit.code, exit.signal);
+      this.update({ phase: 'live', origin: result.origin, exit });
       for (const chunk of queued) this.write(chunk);
       this.liveProcess = { pid: attach.info.pid, createdAt: attach.info.createdAt };
       this.flushInput(result);
@@ -401,6 +406,11 @@ export class TerminalController {
       this.dropInput();
       this.update({ phase: 'failed', error: userMessage(error), errorDetail: errorDetail(error) });
     }
+  }
+
+  /** The end of the process reported while it was being attached, if it ended meanwhile. */
+  private newerExit(): TerminalView['exit'] {
+    return this.exitWhileAttaching;
   }
 
   /** A new process in place of the ended one (never for a recovered SSH session). */
@@ -453,6 +463,7 @@ export class TerminalController {
 
   exited(code: number | null, signal: number | null): void {
     markExited(this.binding.sessionId, code, signal);
+    if (this.view.phase === 'attaching') this.exitWhileAttaching = { code, signal };
     this.update({ exit: { code, signal } });
     if (code === 0 && signal === null) this.hooks.closeOnCleanExit();
   }

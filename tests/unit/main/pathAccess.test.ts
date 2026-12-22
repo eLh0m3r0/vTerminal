@@ -223,7 +223,7 @@ describe('explorer confinement', () => {
     await expect(service.create('ws', `${root}/../x`, 'file')).rejects.toMatchObject({
       code: 'invalid-arguments',
     });
-    await expect(service.list('ws', `${root}/..`, false)).rejects.toMatchObject({
+    await expect(service.list('ws', `${root}/..`, 'none')).rejects.toMatchObject({
       code: 'invalid-arguments',
     });
     await expect(
@@ -241,7 +241,7 @@ describe('explorer confinement', () => {
 
   it('browses through a symlink that leaves the root but never changes anything through it', async () => {
     // Reading through the link is fine (it is part of the workspace as the user sees it).
-    const listing = await service.list('ws', join(root, 'link'), false);
+    const listing = await service.list('ws', join(root, 'link'), 'none');
     expect(listing.entries.map((entry) => entry.name)).toEqual(['victim.txt']);
     // Changing through it is not.
     const through = join(root, 'link', 'victim.txt');
@@ -284,7 +284,7 @@ describe('explorer confinement', () => {
 
   it('case tricks: another spelling of the root is not inside it; real paths compare exactly', async () => {
     const lower = join(dir, 'proj', 'a.txt');
-    await expect(service.list('ws', join(dir, 'proj'), false)).rejects.toMatchObject({
+    await expect(service.list('ws', join(dir, 'proj'), 'none')).rejects.toMatchObject({
       code: 'outside-workspace',
     });
     await expect(service.delete('ws', [lower])).rejects.toMatchObject({
@@ -511,7 +511,7 @@ describe('terminal-only ("Recovered sessions") workspaces', () => {
     expect(await access.grantLink('rec', join(outside, 'victim.txt'))).toBe(true);
     expect(access.isReadable('rec', join(outside, 'victim.txt'))).toBe(true);
     // The explorer service refuses everything for it.
-    await expect(service.list('rec', root, false)).rejects.toMatchObject({ code: 'no-folder' });
+    await expect(service.list('rec', root, 'none')).rejects.toMatchObject({ code: 'no-folder' });
   });
 });
 

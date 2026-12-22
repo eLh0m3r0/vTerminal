@@ -8,6 +8,7 @@
 import { create } from 'zustand';
 import { buildDecorations, type GitDecorations } from '@shared/explorer/git';
 import { EMPTY_EXPLORER_STATE, MAX_EXPANDED, type ExplorerState } from '@shared/explorer/state';
+import { startOfDay } from '@shared/explorer/dates';
 import { diffListing, type ListingState } from '@shared/explorer/tree';
 import type { DirListing, GitSnapshot, RootStatus, TransferProgress } from '@shared/explorer/types';
 import type { HostCapabilities } from '@shared/host/types';
@@ -85,6 +86,8 @@ interface ExplorerStoreState {
   readonly cwd: string | null;
   /** Incremented to ask the tree to scroll a path into view. */
   readonly reveal: { readonly path: string; readonly seq: number } | null;
+  /** Local midnight the date groups are relative to (`today.ts` moves it on). */
+  readonly today: number;
 }
 
 export const useExplorer = create<ExplorerStoreState>(() => ({
@@ -98,6 +101,7 @@ export const useExplorer = create<ExplorerStoreState>(() => ({
   dragging: [],
   cwd: null,
   reveal: null,
+  today: startOfDay(Date.now()),
 }));
 
 const get = useExplorer.getState;
@@ -156,12 +160,14 @@ export function applyListing(workspaceId: string, listing: DirListing): readonly
     previous &&
     !previous.loading &&
     previous.error === undefined &&
-    previous.device === listing.device
+    previous.device === listing.device &&
+    previous.dates === listing.dates
   )
     return [];
   setListing(workspaceId, listing.path, {
     entries: diff.entries,
     loading: false,
+    dates: listing.dates,
     ...(listing.device !== undefined ? { device: listing.device } : {}),
   });
   return diff.removed;

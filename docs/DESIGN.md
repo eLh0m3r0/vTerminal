@@ -166,10 +166,11 @@ One system, two places, all driven by the command registry (title, shortcut in t
 enabled state — no duplicate logic):
 
 1. **Action bar** at the foot of the workspaces sidebar (`ActionBar.tsx`, `role="toolbar"`):
-   Settings (gear), Command Palette (⌘ glyph), Go to File (magnifier), Find in Workspace, and —
-   set apart at the end — Switch Between Light and Dark (`view.toggleColorScheme`). All five are
+   Settings (gear), Command Palette (⌘ glyph), Go to File (magnifier), Find in Workspace, Saved
+   Commands (play; the new-tab button's menu, shown even with none saved — SPEC §4.2), and — set
+   apart at the end — Switch Between Light and Dark (`view.toggleColorScheme`). All six are
    always shown: the sidebar's minimum width grows with the interface size so they fit
-   (`leftSidebarMinWidth`). The collapsed rail shows Settings and the palette. `appearance.actionBar` hides it.
+   (`leftSidebarMinWidth`: 180 px stored, 201 px at the default size). The collapsed rail shows Settings and the palette. `appearance.actionBar` hides it.
 2. **View toggles at the edge they toggle**: the workspaces sidebar toggle at its top, the explorer
    toggle at the end of the tab bar (or the title strip), split / zoom buttons just before it, a
    pane's menu and close in its header (or, without a header, in the tab bar), the explorer's

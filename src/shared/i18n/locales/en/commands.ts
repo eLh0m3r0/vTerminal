@@ -7,6 +7,8 @@ export default {
     quitAndEndSessions: 'Quit and End All Sessions',
     openSettings: 'Settings…',
     openSettingsFile: 'Open settings.json',
+    checkForUpdates: 'Check for Updates…',
+    restartToUpdate: 'Restart to Update',
     toggleDevTools: 'Toggle Developer Tools',
   },
   workspace: {

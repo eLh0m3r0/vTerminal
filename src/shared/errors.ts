@@ -25,6 +25,7 @@ const CODE_KEYS: Readonly<Record<string, MessageKey>> = {
   aborted: 'errors.codes.aborted',
   unavailable: 'errors.codes.unavailable',
   'invalid-argument': 'errors.codes.invalid-argument',
+  'source-changed': 'errors.codes.source-changed',
   io: 'errors.codes.io',
   // IpcError
   'invalid-arguments': 'errors.codes.invalid-arguments',

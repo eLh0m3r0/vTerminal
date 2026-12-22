@@ -37,6 +37,12 @@ export interface NativeApi {
    * errno code: EEXIST when `to` exists, ENOTSUP where the volume cannot do it.
    */
   renameExclusive(from: string, to: string): void;
+  /**
+   * When each entry of a folder was added to it (Finder's Date Added, ms), as matching arrays of
+   * names and times; entries whose volume keeps no such date are left out. A symlink has its own
+   * date. Rejects with an errno code when the folder cannot be read.
+   */
+  addedTimes(path: string): Promise<[names: string[], times: number[]]>;
 }
 
 const FUNCTIONS = [
@@ -51,6 +57,7 @@ const FUNCTIONS = [
   'setXattr',
   'physFootprint',
   'renameExclusive',
+  'addedTimes',
 ] as const satisfies readonly (keyof NativeApi)[];
 
 /**

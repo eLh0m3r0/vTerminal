@@ -59,12 +59,15 @@ export class GitMonitor {
   private running: Promise<GitSnapshot> | null = null;
   private queued = false;
   private timer: NodeJS.Timeout | null = null;
+  /** When the refresh now waiting was first asked for (monotonic). */
+  private waitingSince = 0;
   private disposed = false;
 
   constructor(
     private readonly read: () => Promise<GitSnapshot>,
     private readonly publish: (snapshot: GitSnapshot) => void,
     private readonly debounceMs = 300,
+    private readonly maxWaitMs = 2000,
   ) {}
 
   /** Refreshes now (or right after the running refresh) and resolves with the result. */
@@ -93,14 +96,20 @@ export class GitMonitor {
     return run;
   }
 
-  /** Called on file-system events: one refresh after things settle. */
+  /** Called on file-system events: one refresh after things settle, or while they do not. */
   schedule(): void {
     if (this.disposed) return;
+    const now = performance.now();
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.refresh();
-    }, this.debounceMs);
+    else this.waitingSince = now;
+    const left = this.waitingSince + this.maxWaitMs - now;
+    this.timer = setTimeout(
+      () => {
+        this.timer = null;
+        void this.refresh();
+      },
+      Math.max(0, Math.min(this.debounceMs, left)),
+    );
   }
 
   dispose(): void {

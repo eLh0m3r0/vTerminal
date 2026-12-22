@@ -14,6 +14,8 @@ export interface Toast {
   readonly action?: { readonly key: MessageKey; readonly run: () => void };
   /** How many notices of this kind were coalesced into this toast (shown from 2 on). */
   readonly count?: number;
+  /** Stays until dismissed, like errors. */
+  readonly sticky?: boolean;
 }
 
 /** Transient UI state (never persisted). */

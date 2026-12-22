@@ -2,6 +2,21 @@ import { defineCommands } from '../types';
 
 export const appCommands = defineCommands([
   {
+    id: 'app.checkForUpdates',
+    titleKey: 'commands.app.checkForUpdates',
+    keybindings: [],
+    menu: { section: 'app', group: 0 },
+    scope: 'main',
+  },
+  {
+    // Replaces "Check for Updates…" in the menu while an update is ready (menu/template.ts).
+    id: 'app.restartToUpdate',
+    titleKey: 'commands.app.restartToUpdate',
+    keybindings: [],
+    menu: { section: 'app', group: 0 },
+    scope: 'main',
+  },
+  {
     id: 'app.openSettings',
     titleKey: 'commands.app.openSettings',
     keybindings: ['Cmd+,'],

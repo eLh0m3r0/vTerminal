@@ -29,6 +29,8 @@ export default {
     aborted: 'it was cancelled',
     unavailable: 'it is not available right now',
     'invalid-argument': 'this is not possible here',
+    'source-changed':
+      'it was moved, but what changed in it meanwhile was also kept in the original place',
     io: 'the disk or connection reported an error',
     'invalid-arguments': 'the request was not valid',
     forbidden: 'this is not allowed',

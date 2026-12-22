@@ -67,7 +67,8 @@ export interface TreeEndpoint {
   readonly swaps?: SwapLog;
 }
 
-interface ScannedEntry {
+/** One entry of a copied tree as it was when the copy began (`relative` is '' for the top). */
+export interface ScannedEntry {
   readonly relative: string;
   readonly stat: FileStat;
 }
@@ -133,13 +134,16 @@ export function tempSibling(path: string, tag: 'tmp' | 'old' = 'tmp'): string {
 
 /** Leftovers of a copy that never finished are removed once they are this old. */
 export const STALE_TEMP_MS = 24 * 60 * 60 * 1000;
+/** Temporary trees of copies running now: a finished one can carry an old date (its source's). */
+const liveTemps = new Set<string>();
 /** Exactly what `tempSibling(path, 'tmp')` makes: `.<name>.<8 hex>.vterm-tmp`. */
 const TEMP_NAME = /^\..+\.[0-9a-f]{8}\.vterm-tmp$/;
 
 /**
  * Removes hidden `*.vterm-tmp` trees left in `folder` by a copy or download that was cut short
  * (the app quit or crashed, the connection was lost): they are invisible in the explorer and
- * would stay for ever. Only names exactly as `tempSibling` makes them, only real files and
+ * would stay for ever. They are always copies (a moved item never waits under such a name). Only
+ * names exactly as `tempSibling` makes them, none a running copy is using, only real files and
  * folders (never links, which are not followed), only when older than `STALE_TEMP_MS`. Best
  * effort: a folder that cannot be listed or an entry that cannot be removed is left alone.
  */
@@ -157,6 +161,7 @@ export async function sweepStaleTemps(
   for (const name of names) {
     if (!TEMP_NAME.test(name)) continue;
     const path = posix.join(folder, name);
+    if (liveTemps.has(path)) continue;
     try {
       const stat = await endpoint.lstat(path);
       if (stat.type !== 'directory' && stat.type !== 'file') continue;
@@ -255,7 +260,8 @@ async function scan(
 /**
  * Copies `from` (on `source`) to `to` (on `target`). `to` is the full destination path of the
  * copied entry, not its parent directory. With `overwrite` an existing `to` is replaced only
- * once the copy is complete (see `replaceEntry`).
+ * once the copy is complete (see `replaceEntry`); with `clearDestination` the caller clears it
+ * then. Resolves with the entries that were copied, as they were when the copy began.
  */
 export async function copyTree(
   source: TreeEndpoint,
@@ -263,20 +269,40 @@ export async function copyTree(
   target: TreeEndpoint,
   to: string,
   options: CopyOptions = {},
-): Promise<void> {
-  const { overwrite = false, signal, onProgress } = options;
+): Promise<readonly ScannedEntry[]> {
+  const { overwrite = false, clearDestination, signal, onProgress } = options;
   if (source === target && isSameOrInside(to, from)) {
     throw new HostError('invalid-argument', `cannot copy ${from} into itself`, to);
   }
   throwIfAborted(signal);
-  if (!overwrite && (await lstatOrNull(target, to)) !== null)
+  if (!overwrite && !clearDestination && (await lstatOrNull(target, to)) !== null)
     throw new HostError('exists', `${to} already exists`, to);
   await sweepStaleTemps(target, posix.dirname(to));
   // Built under a hidden temporary name and put in place only when complete: a failed or
   // cancelled copy never leaves a partial tree under the real name.
   const temp = tempSibling(to);
-  const finish = await buildTree(source, from, target, temp, { signal, onProgress });
+  liveTemps.add(temp);
   try {
+    const entries = await scan(source, from, signal);
+    const finish = await copyEntries(source, from, target, temp, entries, signal, onProgress);
+    await placeCopy(target, temp, to, overwrite, clearDestination);
+    await finish(to);
+    return entries;
+  } finally {
+    liveTemps.delete(temp);
+  }
+}
+
+/** Puts the complete copy `temp` in place, or removes it when that fails. */
+async function placeCopy(
+  target: TreeEndpoint,
+  temp: string,
+  to: string,
+  overwrite: boolean,
+  clearDestination: CopyOptions['clearDestination'],
+): Promise<void> {
+  try {
+    await clearDestination?.();
     if ((await lstatOrNull(target, to)) === null) await target.rename(temp, to);
     else if (overwrite) await replaceEntry(target, temp, to);
     else throw new HostError('exists', `${to} already exists`, to);
@@ -284,7 +310,47 @@ export async function copyTree(
     await target.removeTree(temp).catch(() => undefined);
     throw error;
   }
-  await finish(to);
+}
+
+/**
+ * Finishes a move by copy: removes from `source` what `entries` says was copied, unless it
+ * changed since. Files edited and entries added meanwhile stay, with the folders they are in.
+ * Resolves with whether everything is gone.
+ */
+export async function removeCopied(
+  source: TreeEndpoint,
+  from: string,
+  entries: readonly ScannedEntry[],
+): Promise<boolean> {
+  const pathOf = (entry: ScannedEntry): string =>
+    entry.relative === '' ? from : posix.join(from, entry.relative);
+  // Read-only folders do not let go of their entries; one that stays gets its mode back.
+  const locked = entries.filter(
+    ({ stat }) => stat.type === 'directory' && (stat.mode & 0o700) !== 0o700,
+  );
+  for (const entry of locked)
+    await source.setMode(pathOf(entry), entry.stat.mode | 0o700).catch(() => undefined);
+  let complete = true;
+  // Parents come before their children in a scan: backwards, folders are empty when reached.
+  for (const entry of [...entries].reverse()) {
+    const path = pathOf(entry);
+    const now = await lstatOrNull(source, path);
+    if (now === null) continue;
+    const { stat } = entry;
+    const same =
+      now.type === stat.type &&
+      now.inode === stat.inode &&
+      now.device === stat.device &&
+      (stat.type === 'directory' || (now.size === stat.size && now.mtimeMs === stat.mtimeMs));
+    // Special files are not copied, so they are not removed either.
+    if (!same || stat.type === 'other') complete = false;
+    else if (stat.type === 'directory' && (await source.list(path)).length > 0) complete = false;
+    else await source.removeTree(path);
+  }
+  if (!complete)
+    for (const entry of locked)
+      await source.setMode(pathOf(entry), entry.stat.mode).catch(() => undefined);
+  return complete;
 }
 
 /**

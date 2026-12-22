@@ -9,3 +9,11 @@ playwright-report/
 coverage/
 native/vtnative/build/
 .impeccable/
+# Signing material never belongs in the repository (scripts/signing/: it lives in ~/.vterminal-signing).
+*.p12
+*.pfx
+*.p8
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile

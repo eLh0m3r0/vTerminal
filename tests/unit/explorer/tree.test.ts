@@ -1,19 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import type { ExplorerEntry } from '@shared/explorer/types';
+import { dateGroupKey, startOfDay } from '@shared/explorer/dates';
+import { capabilitiesFor } from '@shared/host/capabilities';
+import type { ExplorerEntry, ListingDates } from '@shared/explorer/types';
 import {
   compareEntries,
   deviceOf,
   dragOperation,
   diffListing,
+  effectiveSort,
+  listingSort,
   externalDropOperation,
   flattenTree,
   rangeBetween,
   rebasePaths,
+  rowKey,
   typeAhead,
   type ListingState,
   type TreeRow,
   type ViewOptions,
 } from '@shared/explorer/tree';
+
+const NOW = new Date(2026, 11, 22, 14).getTime();
+/** Noon `count` calendar days before NOW. */
+const daysAgo = (count: number): number => startOfDay(NOW, -count) + 12 * 3_600_000;
 
 const file = (path: string, mtimeMs = 0): ExplorerEntry => ({
   name: path.slice(path.lastIndexOf('/') + 1),
@@ -35,17 +44,25 @@ const options = (patch: Partial<ViewOptions> = {}): ViewOptions => ({
   hideIgnored: false,
   isIgnored: () => false,
   filter: '',
+  now: NOW,
   ...patch,
 });
 
-const listings = (entries: Record<string, ExplorerEntry[]>): Map<string, ListingState> =>
-  new Map(Object.entries(entries).map(([path, list]) => [path, { entries: list, loading: false }]));
+const listings = (
+  entries: Record<string, ExplorerEntry[]>,
+  dates: ListingDates = 'none',
+): Map<string, ListingState> =>
+  new Map(
+    Object.entries(entries).map(([path, list]) => [path, { entries: list, loading: false, dates }]),
+  );
 
 const names = (rows: readonly TreeRow[]): string[] =>
   rows.map((row) =>
     row.kind === 'entry'
       ? `${'  '.repeat(row.depth)}${row.entry.name}`
-      : `${'  '.repeat(row.depth)}<${row.status}>`,
+      : row.kind === 'group'
+        ? `[${dateGroupKey(row.group)}]`
+        : `${'  '.repeat(row.depth)}<${row.status}>`,
   );
 
 const TREE = listings({
@@ -82,9 +99,50 @@ describe('sorting', () => {
       'z.md',
       'a.ts',
     ]);
+  });
+
+  it('sorts by a date newest first, folders among files, unknown dates last, then by name', () => {
+    const added = (path: string, addedMs?: number): ExplorerEntry => ({
+      ...file(path, 5),
+      ...(addedMs === undefined ? {} : { addedMs }),
+    });
+    const entries = [
+      file('/r/old.md', 1),
+      dir('/r/d', { mtimeMs: 2 }),
+      file('/r/file10', 2),
+      file('/r/file9', 2),
+      file('/r/none'),
+      file('/r/new.ts', 3),
+    ];
+    const order = (list: ExplorerEntry[], sort: 'modified' | 'added'): string[] =>
+      [...list].sort((a, b) => compareEntries(a, b, sort)).map((e) => e.name);
+    expect(order(entries, 'modified')).toEqual([
+      'new.ts',
+      'd',
+      'file9',
+      'file10',
+      'old.md',
+      'none',
+    ]);
     expect(
-      [...entries].sort((a, b) => compareEntries(a, b, 'modified')).map((e) => e.name),
-    ).toEqual(['d', 'z.md', 'b.md', 'a.ts']);
+      order([added('/r/x'), added('/r/a', 1), { ...dir('/r/s'), addedMs: 2 }], 'added'),
+    ).toEqual(['s', 'a', 'x']);
+  });
+
+  it('goes by modification date where the host has no added date (SSH)', () => {
+    expect(effectiveSort('added', capabilitiesFor('ssh'))).toBe('modified');
+    expect(effectiveSort('added', capabilitiesFor('local'))).toBe('added');
+    expect(effectiveSort('added', capabilitiesFor('terminals'))).toBe('added');
+    for (const sort of ['name', 'type', 'modified'] as const)
+      expect(effectiveSort(sort, capabilitiesFor('ssh'))).toBe(sort);
+  });
+
+  it('orders a listing only by dates it carries', () => {
+    expect(listingSort('added', 'none')).toBe('name');
+    expect(listingSort('added', undefined)).toBe('name');
+    expect(listingSort('added', 'modified')).toBe('modified');
+    expect(listingSort('modified', 'modified')).toBe('modified');
+    expect(listingSort('type', 'added')).toBe('type');
   });
 });
 
@@ -147,6 +205,73 @@ describe('flattenTree', () => {
     const rows = flattenTree('/r', listings({ '/r': many }), new Set(), options());
     expect(rows).toHaveLength(10_000);
     expect(performance.now() - started).toBeLessThan(100);
+  });
+});
+
+describe('date groups in the tree', () => {
+  const added = (entry: ExplorerEntry, days: number): ExplorerEntry => ({
+    ...entry,
+    addedMs: daysAgo(days),
+  });
+  const tree = listings(
+    {
+      '/r': [
+        added(file('/r/a.md'), 3),
+        added(dir('/r/src'), 0),
+        added(file('/r/b.md'), 0),
+        added(dir('/r/.git'), 1),
+        added(file('/r/c.md'), 5),
+        file('/r/lost'),
+        added(file('/r/old'), 800),
+      ],
+      '/r/src': [added(file('/r/src/z.ts'), 9), added(file('/r/src/new.ts'), 0)],
+    },
+    'added',
+  );
+  const byAdded = (patch: Partial<ViewOptions> = {}): TreeRow[] =>
+    flattenTree('/r', tree, new Set(['/r/src']), options({ sort: 'added', ...patch }));
+
+  it('stand above the root entries only; opened folders are sorted but not grouped', () => {
+    expect(names(byAdded())).toEqual([
+      '[today]',
+      'b.md',
+      'src',
+      '  new.ts',
+      '  z.ts',
+      '[previous7]',
+      'a.md',
+      'c.md',
+      '[year:2024]',
+      'old',
+      '[none]',
+      'lost',
+    ]);
+    expect(names(byAdded({ sort: 'name' }))[0]).toBe('src');
+  });
+
+  it('move on with the day', () => {
+    const tomorrow = names(byAdded({ now: startOfDay(NOW, 1) }));
+    expect(tomorrow[0]).toBe('[yesterday]');
+    expect(tomorrow).not.toContain('[today]');
+  });
+
+  it('appear only above what a filter leaves', () => {
+    expect(names(byAdded({ filter: 'new' }))).toEqual(['[today]', 'src', '  new.ts']);
+    expect(byAdded({ filter: 'nothing' })).toEqual([]);
+  });
+
+  it('are absent until the listing carries dates', () => {
+    const undated = listings({ '/r': [file('/r/b'), dir('/r/d'), file('/r/a')] });
+    const rows = flattenTree('/r', undated, new Set(), options({ sort: 'added' }));
+    expect(names(rows)).toEqual(['d', 'a', 'b']);
+  });
+
+  it('are skipped by ranges and type-ahead and have keys of their own', () => {
+    const rows = byAdded();
+    expect(rangeBetween(rows, '/r/src/z.ts', '/r/a.md')).toEqual(['/r/src/z.ts', '/r/a.md']);
+    expect(typeAhead(rows, 0, 'to')).toBe(-1);
+    expect(typeAhead(rows, 0, 'a')).toBe(6);
+    expect(new Set(rows.map(rowKey)).size).toBe(rows.length);
   });
 });
 

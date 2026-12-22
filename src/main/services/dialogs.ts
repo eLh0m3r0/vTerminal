@@ -90,20 +90,26 @@ export async function confirmDialog(
 }
 
 /** Reload Window while explorer transfers run (review round 3, N21): stop them, or keep going. */
-export async function askReloadWithJobs(
-  window: BrowserWindow,
+export async function askStopJobs(
+  window: BrowserWindow | null,
   t: Translate,
   count: number,
+  next: 'reload' | 'quit' | 'update',
 ): Promise<boolean> {
-  const { response } = await dialog.showMessageBox(window, {
-    type: 'warning',
-    message: t('explorer.reloadWithJobs.message', { count }),
-    detail: t('explorer.reloadWithJobs.detail'),
-    buttons: [t('explorer.reloadWithJobs.confirm'), t('explorer.reloadWithJobs.cancel')],
+  const options = {
+    type: 'warning' as const,
+    message: t('explorer.stopJobs.message', { count }),
+    detail: t(
+      next === 'reload' ? 'explorer.stopJobs.reloadDetail' : 'explorer.stopJobs.quitDetail',
+    ),
+    buttons: [t(`explorer.stopJobs.${next}`), t('explorer.stopJobs.cancel')],
     // The safe answer (keep the transfers) is the default one.
     defaultId: 1,
     cancelId: 1,
-  });
+  };
+  const { response } = window
+    ? await dialog.showMessageBox(window, options)
+    : await dialog.showMessageBox(options);
   return response === 0;
 }
 
@@ -127,26 +133,46 @@ export async function askQuitBehaviour(
   return response === 0 ? 'keep' : response === 1 ? 'end' : 'cancel';
 }
 
-export async function askRestartService(
-  window: BrowserWindow | null,
+/**
+ * The question about a running session service of another version. Another *build* (after an
+ * app update) or a moved app still works for the running programs: "Not Now" is the default and
+ * the cancel answer, so neither Enter nor Escape ends them. Another *protocol* cannot be used at
+ * all — "Not Now" leaves no terminal working — so there the restart stays the default.
+ */
+export function restartServiceOptions(
   t: Translate,
-  reason: 'protocol' | 'build' | 'moved' = 'protocol',
-): Promise<boolean> {
+  reason: 'protocol' | 'build' | 'moved',
+): {
+  type: 'warning';
+  message: string;
+  detail: string;
+  buttons: string[];
+  defaultId: number;
+  cancelId: number;
+} {
   const message = {
     protocol: t('sessions.service.mismatch'),
     build: t('sessions.service.outdated'),
     moved: t('sessions.service.moved'),
   }[reason];
-  const options = {
-    type: 'warning' as const,
+  return {
+    type: 'warning',
     message,
     detail: t(
       reason === 'protocol' ? 'sessions.service.mismatchDetail' : 'sessions.service.restartDetail',
     ),
     buttons: [t('sessions.service.restart'), t('sessions.service.cancel')],
-    defaultId: 0,
+    defaultId: reason === 'protocol' ? 0 : 1,
     cancelId: 1,
   };
+}
+
+export async function askRestartService(
+  window: BrowserWindow | null,
+  t: Translate,
+  reason: 'protocol' | 'build' | 'moved' = 'protocol',
+): Promise<boolean> {
+  const options = restartServiceOptions(t, reason);
   const { response } = window
     ? await dialog.showMessageBox(window, options)
     : await dialog.showMessageBox(options);

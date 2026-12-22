@@ -49,7 +49,7 @@ const halfPx = (value: number): number => Math.round(value * 2) / 2;
 const half = (value: number): string => `${halfPx(value)}px`;
 
 /** Buttons in the workspaces sidebar's action bar (ActionBar.tsx), all always shown. */
-export const ACTION_BAR_BUTTONS = 5;
+export const ACTION_BAR_BUTTONS = 6;
 
 /**
  * The narrowest the workspaces sidebar may be at these settings: its stored minimum, or wider
@@ -62,6 +62,28 @@ export function leftSidebarMinWidth(values: Settings, storedMin: number): number
   const gap = halfPx(SPACE_SCALE[1] * scale);
   const padding = halfPx(SPACE_SCALE[2] * scale);
   const needed = ACTION_BAR_BUTTONS * button + (ACTION_BAR_BUTTONS - 1) * gap + 2 * padding + 1;
+  return Math.max(storedMin, Math.ceil(needed));
+}
+
+/** `--traffic-lights-width` in tokens.css (window controls do not scale). */
+const TRAFFIC_LIGHTS_WIDTH = 78;
+
+/** Buttons in the explorer's header (RightSidebar.tsx), all always shown. */
+export const EXPLORER_TOOLS = 7;
+
+/**
+ * The narrowest the explorer's sidebar may be at these settings: its stored minimum, or wider
+ * when its header needs it (`.right-sidebar__header` in explorer.css: buttons of `--control-sm`,
+ * `--space-0` apart, after the title's `--space-2` gap; `--space-5` and `--space-2` padding, the
+ * 1 px border). On the left side of the window the traffic lights take the leading padding.
+ */
+export function rightSidebarMinWidth(values: Settings, storedMin: number): number {
+  const scale = values['appearance.uiFontSize'] / BASE_UI_SIZE;
+  const button = Math.round(METRICS[values['appearance.density']]['control-sm'] * scale);
+  const space = (step: 0 | 2 | 5): number => halfPx(SPACE_SCALE[step] * scale);
+  const leading = values['appearance.workspacesSide'] === 'right' ? TRAFFIC_LIGHTS_WIDTH : space(5);
+  const needed =
+    leading + EXPLORER_TOOLS * button + (EXPLORER_TOOLS - 1) * space(0) + 2 * space(2) + 1;
   return Math.max(storedMin, Math.ceil(needed));
 }
 

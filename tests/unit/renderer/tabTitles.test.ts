@@ -7,7 +7,12 @@ vi.hoisted(() => {
 
 import type { PaneItemOf } from '@shared/items';
 import type { SessionInfo } from '@shared/protocol/messages';
-import { programName, terminalTitle } from '../../../src/renderer/features/tabs/tabTitles';
+import type { Tab } from '@shared/state/schema';
+import {
+  programName,
+  terminalTitle,
+  titleOrdinals,
+} from '../../../src/renderer/features/tabs/tabTitles';
 
 const t = ((key: string) => key) as never;
 const item: PaneItemOf<'terminal'> = {
@@ -79,5 +84,42 @@ describe('saved command terminals (SPEC §4.2)', () => {
     expect(
       terminalTitle(t, saved, info({}), { agent: 'claude', state: 'idle' } as never, '/Users/me'),
     ).toBe('Claude — trinity – Claude remote');
+  });
+});
+
+describe('numbers of tabs with the same terminal title', () => {
+  const tab = (id: string, title?: string): Tab =>
+    ({
+      id,
+      title,
+      activePaneId: 'p',
+      layout: {
+        type: 'pane',
+        id: 'p',
+        activeItemId: id,
+        items: [{ id, type: 'terminal', props: { sessionId: id, cwd: '/work/demo-repo' } }],
+      },
+    }) as unknown as Tab;
+
+  it('count equal titles in tab order and leave renamed tabs out', () => {
+    const tabs = [tab('a'), tab('b', 'Mine'), tab('c'), tab('d'), tab('e')];
+    const infos = { d: info({ id: 'd', foreground: 'vim' }) };
+    expect([...titleOrdinals(t, tabs, infos, {})]).toEqual([
+      ['a', 1],
+      ['c', 2],
+      ['d', 1],
+      ['e', 3],
+    ]);
+  });
+
+  it('are counted once for all tabs, until a title may have changed', () => {
+    const tabs = [tab('a'), tab('b')];
+    const infos = {};
+    const views = {};
+    const first = titleOrdinals(t, tabs, infos, views);
+    expect(titleOrdinals(t, tabs, infos, views)).toBe(first);
+    const changed = titleOrdinals(t, tabs, { a: info({ foreground: 'vim' }) }, views);
+    expect(changed).not.toBe(first);
+    expect(changed.get('b')).toBe(1);
   });
 });

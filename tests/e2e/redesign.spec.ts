@@ -81,6 +81,7 @@ test('the narrowest sidebar at a large interface size still shows every action',
       'palette.commands',
       'search.quickOpen',
       'search.inWorkspace',
+      'savedCommands.menu',
       'view.toggleColorScheme',
     ])
       await expect(bar.locator(`[data-action="${command}"]`)).toBeVisible();

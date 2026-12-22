@@ -1,6 +1,6 @@
 /**
  * When toasts leave (A13). Info and warnings leave 5 s after they appear (or after the pointer
- * or keyboard left them; errors stay until dismissed). The deadline is wall-clock time, not a
+ * or keyboard left them; errors and sticky toasts stay until dismissed). The deadline is wall-clock time, not a
  * timer's promise: Chromium throttles timers of a window that is hidden or covered (up to once a
  * minute after a while), so a toast could outlive its 5 s by far. The view checks deadlines
  * when its timer fires *and* whenever the window comes back (focus, visibility): an overdue
@@ -17,6 +17,7 @@ export interface ClockToast {
   readonly id: string;
   readonly level: 'info' | 'warning' | 'error';
   readonly count?: number | undefined;
+  readonly sticky?: boolean | undefined;
 }
 
 export class ToastClock {
@@ -45,7 +46,7 @@ export class ToastClock {
         this.deadlines.delete(id);
       }
     for (const toast of toasts) {
-      if (toast.level === 'error') continue;
+      if (toast.level === 'error' || toast.sticky === true) continue;
       const version = toast.count ?? 1;
       if (this.versions.get(toast.id) === version) continue;
       this.versions.set(toast.id, version);

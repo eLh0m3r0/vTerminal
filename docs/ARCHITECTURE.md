@@ -274,6 +274,7 @@ Contributor reference: where each part lives and the rules that keep it consiste
 | `src/shared/host/types.ts`                   | The `Host` abstraction (fs / exec / spawnTerminal / capabilities)                                                                                                                                                                                                                                                                                                                        |
 | `src/shared/terminal/`                       | Terminal env sanitising, shell launch + integration, OSC 7/133 parsers                                                                                                                                                                                                                                                                                                                   |
 | `src/main/services/`                         | `settings/`, `state/`, `sessions/` (daemon bridge), `hosts/` (`LocalHost`, shared copy engine `treeCopy.ts`), `fs/` (explorer service, transfers, `RootWatchers`), `git/`, `documents/` (files, backups, `vterm-file:`), `search/` (ripgrep, quick-open lists), `ssh/`, `persistence/`                                                                                                   |
+| `src/main/services/updates/`                 | Automatic updates: schedule, state and notices (`controller.ts`), electron-updater + Squirrel.Mac (`electronUpdater.ts`); Appendix C                                                                                                                                                                                                                                                     |
 | `src/main/testSeams.ts`                      | The only test seams in shipped code (inert unless `VTERM_E2E=1` and unpackaged)                                                                                                                                                                                                                                                                                                          |
 | `src/renderer/store/`                        | Zustand stores: `workspace` (persisted UI state), `sessions`, `settings`, `ui` (transient)                                                                                                                                                                                                                                                                                               |
 | `src/renderer/commands/`                     | Renderer command registry, `when` context, keyboard dispatcher, core handlers                                                                                                                                                                                                                                                                                                            |
@@ -330,7 +331,7 @@ path checks, see §4); binary data as `Uint8Array` (`v.uint8Array()`).
 - **vtermd** (`src/daemon`) — detached, survives the app; started on demand by `ensureDaemon`
   (`src/daemon/launch.ts`). In the package it runs on an official Node.js build shipped as
   `Resources/runtime/node` (pinned version + SHA-256, `scripts/fetch-node.mjs`; stripped,
-  ad-hoc signed, hardened runtime, `build/entitlements.node.plist`), with its bundle and
+  signed like the app, hardened runtime, `build/entitlements.node.plist`), with its bundle and
   node-pty in `Resources/daemon/` — so the app binary's RunAsNode fuse is off. In development
   and E2E the Electron binary in node mode runs it (dev Electron has no fuses flipped). Built
   separately by `scripts/build-daemon.mjs` (self-contained CJS, `out/daemon/vtermd.js`; packaging
@@ -347,7 +348,7 @@ path checks, see §4); binary data as `Uint8Array` (`v.uint8Array()`).
   `trashItem` in `trash.m`, Foundation's `trashItemAtURL:resultingItemURL:` on a worker thread, used
   by main for undoable Move to Trash; `copyXattrs` (copyfile(3)), `fileFlags`/`setFileFlags`
   (stat/fchflags) in `metadata.c`, so a saved file's replacement keeps its extended attributes
-  and BSD file flags), built with the Command Line Tools by `scripts/ensure-native.mjs`: always
+  and BSD file flags; `addedTimes` in `addedtimes.c`, Finder's Date Added), built with the Command Line Tools by `scripts/ensure-native.mjs`: always
   on `npm install` (postinstall), and before `build`/`dev`/`test` whenever the SHA-256 of its
   sources (`*.c|m|h`, `binding.gyp`) differs from the stamp `build/Release/vtnative.node.sha256`
   written after the last build (content, not mtimes; ~1 ms when current). Shipped as
@@ -371,7 +372,7 @@ a result or a typed error. Handshake `hello{protocol}` → `welcome{…, build?}
 daemon with (`--build`: app version + SHA-256 of the daemon bundle + runtime path,
 `sessions/daemonBuild.ts`). A daemon of another id (an app update, a dev build) or whose files
 are gone (a moved app: node-pty's spawn helper is missing) is offered for "Restart Session
-Service" (sessions come back from snapshots); "Not Now" keeps it for the launch. `npm run dev`
+Service" (sessions come back from snapshots); "Not Now" (the default and the Escape answer) keeps it for the launch. `npm run dev`
 uses its own app data (`vTerminal-dev`), never the installed app's daemon.
 bump `PROTOCOL_VERSION` on any incompatible change (the app then offers "Restart Session Service"
 and can stop the old daemon by pid). Version 2 added the `signal` event (OSC 7501/9/777/99,
@@ -424,10 +425,13 @@ info, list, subscribe, stats, shutdown`. Events to subscribers: `info, exit, act
   a report counts while the process that sent it is in front, otherwise and without integration the
   cwd comes from `proc_pidinfo` via vtnative), foreground process from node-pty,
   title from OSC 0/2, last exit from OSC 133;D. Refreshed on those events and leading-edge throttled on
-  output — no timers while idle.
+  output — no timers while idle. Title changes are reported at most every 250 ms (agents animate a
+  spinner there), the last one always.
 - **Persistence**: snapshots `sessions/<id>.json` (atomic, async, in order per session; format 2 =
   one JSON metadata line + raw UTF-8, format 1 still read) of sessions whose content changed, on a
-  one-shot timer after output, on exit, on SIGTERM (reboot) and on idle exit; at most 20 000 rows of
+  one-shot timer (60 s) after output, on exit, on SIGTERM (reboot) and on idle exit. A session that
+  keeps printing is not rewritten every minute but once it has been quiet for 10 s, at the latest
+  5 minutes after its last snapshot (`Session.snapshotDue`). At most 20 000 rows of
   scrollback (fewer for very wide rows; 64 MiB cap). A failed write is tried again later (smaller
   when too large). `create{restore:{banner}}` replays a snapshot (paced, read asynchronously) +
   "Session restored" divider, then resets every mode a full-screen program may have left
@@ -465,6 +469,41 @@ info, list, subscribe, stats, shutdown`. Events to subscribers: `info, exit, act
   bash-preexec's hook arrays when present. `shellMatrix.test.ts` compares every probe with and
   without integration on bash 3.2 and 5.x. fish: `--init-command`; fish 4 sends OSC 133 (feature
   `mark-prompt`) and OSC 7 itself, and then the script sends neither.
+
+### Updates and signing
+
+- **Signing**: releases are signed with one self-signed certificate ("vTerminal", SHA-1 pinned in
+  `scripts/signing/identity.mjs`; key and `.p12` outside the repository, see docs/RELEASING.md).
+  `scripts/package.mjs` puts its keychain on the search list while it signs (codesign finds
+  identities only there; the certificate is not trusted, so electron-builder thinks it signs
+  ad-hoc and `scripts/signing/sign.cjs` substitutes the identity, `--timestamp=none`, and gives the
+  app the designated requirement `identifier "dev.vterminal.app" and certificate root = H"…"`).
+  Without the keychain (contributors) builds are ad-hoc signed and carry no `app-update.yml`.
+- **Updater** (`src/main/services/updates/`): `controller.ts` (pure, unit-tested) schedules
+  checks, keeps the state Settings shows and decides the notices; `electronUpdater.ts` loads
+  electron-updater on the first check (MacUpdater: GitHub provider from `app-update.yml` →
+  `latest-mac.yml` → zip with SHA-512 → local proxy → Squirrel.Mac, which checks the signature
+  against the running app's designated requirement and stages it; ShipIt installs after the app
+  exits). "Ready" means Squirrel.Mac's own `update-downloaded`, not electron-updater's (that one
+  fires before the signature check). Requests run in electron-updater's `electron-updater`
+  session partition with a `webRequest` filter (HTTPS; HTTP only to loopback); the default
+  session's filter (renderer) is unchanged. Packaged builds without `app-update.yml`, development
+  and E2E runs never load it (`updateAvailability`).
+- **Restart to Update** (`prepareUpdateRestart` in `src/main/index.ts`): asks when file transfers
+  are running (no → nothing is installed now), stops them, marks the quit decided
+  (so neither the quit question nor a prevented window close cancels Electron's
+  `quitAndInstall`, which closes all windows first), disconnects from the daemon without ending
+  sessions, flushes state and settings, then `quitAndInstall(false, true)`. A plain quit with a
+  staged update follows the usual quit behaviour; ShipIt installs afterwards.
+- **The daemon across an update**: the running vtermd keeps its loaded code (its bundle and
+  runtime files are replaced underneath it; node-pty's spawn helper path then holds the new
+  version's helper). The new app connects, sees another build id (`daemonBuild.ts`) and asks
+  "Restart Session Service" / "Not Now" (§ Session protocol); with an unchanged
+  `PROTOCOL_VERSION` "Not Now" keeps every program running. A release that bumps
+  `PROTOCOL_VERSION` cannot keep them: the question is then the mismatch one, and restarting
+  ends the programs (screens come back from snapshots) — say so in its CHANGELOG entry.
+  `scripts/update-test.mjs` runs this whole path locally with two signed builds and a loopback
+  feed.
 
 ## Appendix D. Renderer model
 
@@ -579,8 +618,11 @@ cannot do instead of branching on `kind`.
   `VTERM_SSH_CONFIG` are configuration overrides (see SPEC.md), not seams.
 - **Waiting**: never sleep for an effect. FSEvents streams start asynchronously and may miss the
   first change after `watch()` — repeat an idempotent change until it is reported.
-- `npm run package` builds two ad-hoc signed apps and verifies signature, hardened runtime,
-  entitlements and the fuse wire of each: the **release** `dist/mac-arm64/vTerminal.app`
+- `npm run package` builds two apps — signed with the release certificate when its keychain is
+  there, else ad-hoc (Appendix C, "Updates and signing") — and verifies signature (with the
+  certificate: authority and designated requirement), hardened runtime, entitlements, the fuse
+  wire and `app-update.yml` (only in a signed release build, whose zip, `.blockmap` and
+  `latest-mac.yml` it also makes) of each: the **release** `dist/mac-arm64/vTerminal.app`
   (inspector fuse off, hardened runtime with only `allow-jit` + `disable-library-validation` —
   `build/entitlements.mac.plist` says why) and the **inspectable test build**
   `dist/inspectable/mac-arm64/vTerminal.app` (the same with the inspector fuse on, because
@@ -611,7 +653,13 @@ vTerminal -e …` starts the app and never runs the script — `release.spec.ts`
   `copy`/`importLocal` (upload)/`exportLocal` (download) with `{overwrite, signal, onProgress}`
   through one engine (`hosts/treeCopy.ts`: scans first for totals, links as links, keeps modes and
   dates, removes the partial destination on failure/abort). **Replacing never destroys first**:
-  `overwrite` writes the new entry under a `.…vterm-tmp` sibling (`tempSibling`) and swaps it in
+  a copy lands under a `.…vterm-tmp` sibling (`tempSibling`) and takes the target's place only when
+  complete; `clearDestination` (the explorer's Replace: old item → Trash) runs right before that. **A
+  move never puts the only copy under a hidden name**: on one volume it is a single rename, to
+  another one the source stays until the copy is in place, and then only the entries that were
+  copied and have not changed since are removed (type, inode, device, size, date); if anything
+  was changed or added meanwhile, it stays where it was and the move says so (`source-changed`).
+  Temp entries of running copies are never swept (`liveTemps`). `overwrite` swaps the new entry in
   (`replaceEntry`: rename/posix-rename for files, a `.…vterm-old` backup put back on failure for
   folders and — without `posix-rename` — files: `hosts/swapJournal.ts` `swapThroughBackup`).
   SFTP copies always go to a `.vterm-tmp` sibling first and are renamed into place when
@@ -657,9 +705,12 @@ vTerminal -e …` starts the app and never runs the script — `release.spec.ts`
   batches, root renamed/deleted/back detection through a non-recursive watch of the parent) while
   the workspace's explorer is visible, and the quick-open file list while quick open is in use
   (dropped after 60 s without a request). Open documents use `documents/watcher.ts` (one
-  non-recursive watcher per directory of an open file, incl. symlink targets outside the root).
+  non-recursive watcher per directory of an open file, incl. symlink targets outside the root; a
+  folder that cannot be watched, or whose watcher fails, is tried again every 5 s, and its
+  documents are re-read once it works). Events only make a change visible sooner: every save, on
+  any host, first compares the disk with what the buffer was based on and asks when they differ.
   Hosts without a watcher (SSH) are re-read on window focus, after own operations and on Refresh;
-  documents are re-stat'ed on focus and before saving. No polling anywhere.
+  documents are re-stat'ed on focus. No polling anywhere else.
 - **Workbench file events** (`renderer/workbench/fileEvents.ts`): the explorer announces its own
   moves/renames/deletes (`notifyFileEvent`); the editor runtime re-keys documents (dirty buffers
   included) and re-points editor/preview/diff items; deletes re-check the document (deleted state).
@@ -671,12 +722,28 @@ vTerminal -e …` starts the app and never runs the script — `release.spec.ts`
 - **Shared logic** (`src/shared/explorer/`): POSIX paths, Finder copy names, symlink cycle check,
   shell escaping (zsh/bash/sh/fish), git porcelain-v2 parser + decorations, tree
   flattening/sort/filter/diff, volume rules (`deviceOf`, `dragOperation`), state schema, types.
+  `dates.ts`: the date groups (`dateGrouper(now)`, local calendar days).
+- **Dates**: `explorer.list` takes the dates the sort order needs (`ListingDates`: none /
+  modified / added) and the listing says which it carries. `added` is `HostFs.addedTimes`
+  (optional; `capabilities.addedDates`, local only): vtnative `addedTimes`, one
+  `getattrlistbulk(2)` pass on a worker thread, no lstat per entry (missing dates: birth time, then
+  mtime). `effectiveSort` maps `added` to `modified` on SSH; `listingSort` shows a listing only by
+  dates it carries, so after switching nothing is grouped by a date not read yet. Sorted by
+  modification date, a change inside a folder also re-reads the folder's parent (its own date
+  changed).
+- **Group headers** are `TreeRow`s of kind `group` (root level only), as tall as every row — the
+  virtual list counts in rows — and without `data-path`, so pointer, drop and menu code treats
+  them as blank space. The rows depend on `useExplorer.today` (local midnight), which `today.ts`
+  moves on at midnight, on window focus and when the tree appears.
 - **Main**: `ExplorerService` (the `explorer` IPC service) confines every path with `PathAccess`
   (§4 "Path-access model") and runs everything through the workspace's Host. `transfer` runs
   copy / move / duplicate / import (upload) / export (download) jobs with conflict sheets
   (Replace → Trash where the target has one, otherwise permanent / Keep both / Skip / Stop,
   "apply to all"), progress events and cancel; finished items stay. Replace completes the new
-  item under a temp name before the old one goes (cancel/errors/full disk keep the original);
+  item before the old one goes (cancel/errors/full disk keep the original): a copy under a temp
+  name, a moved item where it was. Running jobs would be cut short by Reload Window, quitting and
+  Restart to Update: each asks first (`askStopJobs`, default: keep transferring), then waits up to
+  10 s until the stopped jobs have cleaned up (`stopAll`; the reload only cancels them);
   a replaced item in the Trash is remembered and `explorer.restoreReplaced` puts it back (Undo;
   not offered after a permanent replace). "Same item" / "into itself" / "contains the source"
   are decided by identity (`fs/identity.ts`: device + inode locally, canonical paths plus the
@@ -696,13 +763,14 @@ vTerminal -e …` starts the app and never runs the script — `release.spec.ts`
   global filters such as git-lfs keep working; `safeGitHostile.test.ts` tries every known
   vector with a control showing plain git runs it — `Host.exec` takes `env`/`isolateEnv`,
   exported verbatim / `env -i` on SSH hosts); `GitMonitor` coalesces refreshes (fs events, focus, own operations on unwatched
-  hosts, SSH connect). `register.ts` holds the Electron parts (sheets, folder picker,
+  hosts, SSH connect): 300 ms after the last event, at the latest 2 s after the first, so a build
+  that writes all the time does not freeze the status. `register.ts` holds the Electron parts (sheets, folder picker,
   `webContents.startDrag`, Finder clipboard formats, state.json key `explorer`).
 - **Renderer**: `store.ts` (selection, cursor, inline edit and filter are per workspace — `views`;
   commands only take paths inside the visible tree), `model.ts` (lazy listings, re-reading only
   loaded folders; moved folders stay listed), `operations.ts` (actions, toasts, one undo history
   per workspace for move/rename/create/trash/replace), `Tree.tsx`
-  (virtual list, keyboard, ARIA tree), `dnd.ts`, `paneDrop.ts`, `commands.ts`, `runtime.ts`.
+  (virtual list, keyboard, ARIA tree), `headerMenus.ts` (sort and view menus, lazy), `dnd.ts`, `paneDrop.ts`, `commands.ts`, `runtime.ts`.
   A single click previews a file and leaves the keyboard in the tree; double click / ↩ opens it
   pinned and focuses the editor (`ui.requestItemFocus`).
 - **Drag and drop**: local trees start a _native_ file drag (Finder and other apps get real files;
@@ -1013,7 +1081,9 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
 - **When it runs**: never at startup. The renderer sends `usage.watch(true)` once the item is
   mounted, the window is visible and the renderer is idle (`requestIdleCallback`), and
   `watch(false)` when hidden, unmounted or switched off (also on reload/crash). Only while
-  watching: recursive FSEvents watchers on both folders, refreshes throttled to one per 3 s, and
+  watching: recursive FSEvents watchers on both folders, refreshes throttled to one per 3 s that
+  look only at the reported files (`usage/listing.ts`; the whole tree is walked at first, when a
+  folder came or went, and every 5 minutes against dropped events), and
   one timer for the next boundary (block end, limit reset, midnight). No polling.
 - **Settings › Agents › Usage**: `usage.enabled`, `usage.claude`, `usage.codex`. A tool whose
   folder does not exist is hidden; no tool → no item.
@@ -1107,7 +1177,8 @@ days (Claude), both Codex windows with reset times, "as of" and tokens today. Ev
   reports hidden edges with `useEdgeFade(strip, tabCount)`, keeps the active tab in view and
   then shows **All tabs** (a native menu of the titles as the strip shows them).
 - **Action bar** (`workspaces/ActionBar.tsx`): command ids → icon buttons (title and shortcut
-  from the registry), `RailActions` for the rail; no overflow menu — the sidebar's minimum width
+  from the registry), plus Saved Commands (`showSavedCommandsMenu`, the `+` chevron's menu),
+  `RailActions` for the rail; no overflow menu — the sidebar's minimum width
   is `leftSidebarMinWidth` (`theme/appearance-values.ts`: the stored 180 px, or wider when the
   interface size needs it for every button); `appearance.actionBar` hides it.
   `view.toggleColorScheme` writes `appearance.colorScheme` to the kind not showing now.

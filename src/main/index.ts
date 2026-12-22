@@ -9,6 +9,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  powerMonitor,
   shell,
   type BrowserWindow,
 } from 'electron';
@@ -66,7 +67,7 @@ import { RootWatchers } from './services/fs/rootWatchers';
 import {
   askClipboardWrite,
   askQuitBehaviour,
-  askReloadWithJobs,
+  askStopJobs,
   askRestartService,
   confirmDialog,
 } from './services/dialogs';
@@ -83,6 +84,8 @@ import { sshConfigLocation } from './services/ssh/config';
 import { prepareControlDirectory } from './services/ssh/controlDir';
 import { SshService } from './services/ssh/service';
 import { StateStore } from './services/state/stateStore';
+import { UpdateController } from './services/updates/controller';
+import { loadElectronUpdater, updateAvailability } from './services/updates/electronUpdater';
 import { testSeams } from './testSeams';
 import { nativeFileMetadata, systemTrash } from './systemTrash';
 import { createMainWindow } from './window';
@@ -170,6 +173,30 @@ function createTranslatorFor(settings: Settings): Translator {
 let mainWindow: BrowserWindow | null = null;
 let quitDecided = false;
 let lastSettings: Settings = settingsStore.values;
+
+// Automatic updates (SPEC §9a): packaged release builds only; electron-updater loads lazily.
+let updateMenuReady = false;
+const updates = new UpdateController({
+  version: app.getVersion(),
+  unavailable: updateAvailability(app.isPackaged, process.resourcesPath),
+  // VTERM_NO_UPDATE_CHECK=1 (tests, managed Macs) turns the automatic checks off for good.
+  automatic: () =>
+    settingsStore.values['updates.automatic'] && process.env.VTERM_NO_UPDATE_CHECK !== '1',
+  loadBackend: (events) => loadElectronUpdater(logger, events),
+  changed: (status) => {
+    if (mainWindow) emitEvent(mainWindow.webContents, 'updates', 'changed', status);
+    // The app menu offers "Restart to Update" instead of "Check for Updates…" while one is ready.
+    if ((status.state.kind === 'ready') !== updateMenuReady) {
+      updateMenuReady = status.state.kind === 'ready';
+      rebuildMenu();
+    }
+  },
+  notify: (notice) => {
+    notices.push(notice);
+  },
+  beforeRestart: () => prepareUpdateRestart(),
+  logger,
+});
 
 const agents = createAgentRuntime({
   settings: () => settingsStore.values,
@@ -454,6 +481,9 @@ function rebuildMenu(): void {
     isPackaged: app.isPackaged,
     settings,
     runCommand,
+    hiddenCommands: new Set([
+      updates.status.state.kind === 'ready' ? 'app.checkForUpdates' : 'app.restartToUpdate',
+    ]),
     setSetting: (key, value) => {
       settingsStore.set(key, value).catch((error: unknown) => {
         logger.error('could not update settings.json', error);
@@ -500,6 +530,14 @@ function runCommand(commandId: string): void {
     case 'app.openSettingsFile':
       void openSettingsFile();
       break;
+    case 'app.checkForUpdates':
+      updates.checkNow();
+      break;
+    case 'app.restartToUpdate':
+      void updates.restart().catch((error: unknown) => {
+        logger.error('restart to update failed', error);
+      });
+      break;
     case 'help.showLogs':
       void shell.openPath(layout.logsDir).then((problem) => {
         if (problem)
@@ -525,20 +563,62 @@ function runCommand(commandId: string): void {
 // ---------------------------------------------------------------------------------------------
 // Quit behaviour (SPEC §5): keep sessions (default) / ask / end all.
 // ---------------------------------------------------------------------------------------------
+/** A question on the way to quitting is open: a second ⌘Q must not ask it again. */
+let quitAsking = false;
+
+/** Running transfers would be cut short: the user is asked first, as before Reload Window. */
+async function mayStopJobs(next: 'quit' | 'update'): Promise<boolean> {
+  const running = explorer?.runningJobs() ?? 0;
+  return running === 0 || (await askStopJobs(mainWindow, translator.t, running, next));
+}
+
 async function quit(force?: 'end'): Promise<void> {
-  if (quitDecided) return;
+  if (quitDecided || quitAsking) return;
+  quitAsking = true;
+  try {
+    await askAndQuit(force);
+  } finally {
+    quitAsking = false;
+  }
+}
+
+async function askAndQuit(force?: 'end'): Promise<void> {
+  if (!(await mayStopJobs('quit'))) return;
   let choice: 'keep' | 'end' | 'cancel' =
     force ?? (settingsStore.values['sessions.onQuit'] === 'end' ? 'end' : 'keep');
   if (!force && settingsStore.values['sessions.onQuit'] === 'ask')
     choice = await askQuitBehaviour(mainWindow, translator.t);
   if (choice === 'cancel') return;
   quitDecided = true;
+  await explorer?.stopAll();
   if (choice === 'end') {
     await sessions.endAll();
     await ssh.endAll();
   } else sessions.disconnect();
   stateStore.flushSync();
   app.quit();
+}
+
+/**
+ * "Restart to Update" is a restart, not a quit: sessions keep running in the daemon whatever
+ * `sessions.onQuit` says (nothing is asked, unless file transfers are running), the layout is
+ * saved, then Squirrel.Mac quits, installs and starts the new version. An update installed on a
+ * normal quit follows the quit setting as usual. Resolves false when the user keeps transferring.
+ */
+async function prepareUpdateRestart(): Promise<boolean> {
+  if (quitDecided || quitAsking) return false;
+  quitAsking = true;
+  try {
+    if (!(await mayStopJobs('update'))) return false;
+  } finally {
+    quitAsking = false;
+  }
+  quitDecided = true;
+  await explorer?.stopAll();
+  sessions.disconnect();
+  stateStore.flushSync();
+  settingsStore.flushSync();
+  return true;
 }
 
 app.on('before-quit', (event) => {
@@ -548,6 +628,7 @@ app.on('before-quit', (event) => {
 });
 
 app.on('will-quit', () => {
+  updates.stop();
   ssh.dispose();
   agents.dispose();
   usage.dispose();
@@ -799,6 +880,19 @@ function registerIpc(): void {
   registerService('agents', agents.ipc, checkSender, logger);
   registerService('appearance', appearance.ipc, checkSender, logger);
   registerService(
+    'updates',
+    {
+      status: () => updates.status,
+      check: () => updates.checkNow(),
+      restart: async () => {
+        await updates.restart();
+        return null;
+      },
+    },
+    checkSender,
+    logger,
+  );
+  registerService(
     'usage',
     {
       summary: () => usage.summary(),
@@ -863,7 +957,7 @@ async function reloadWindow(): Promise<void> {
   const window = mainWindow;
   if (!window) return;
   const running = explorer?.runningJobs() ?? 0;
-  if (running > 0 && !(await askReloadWithJobs(window, translator.t, running))) return;
+  if (running > 0 && !(await askStopJobs(window, translator.t, running, 'reload'))) return;
   explorer?.cancelAll();
   if (!window.isDestroyed()) window.webContents.reload();
 }
@@ -979,6 +1073,8 @@ void app.whenReady().then(() => {
     const previous = lastSettings;
     lastSettings = snapshot.values;
     agents.settingsChanged(previous, snapshot.values);
+    if (previous['updates.automatic'] !== snapshot.values['updates.automatic'])
+      updates.settingChanged();
     if (
       (['usage.enabled', 'usage.claude', 'usage.codex'] as const).some(
         (key) => previous[key] !== snapshot.values[key],
@@ -1004,5 +1100,9 @@ void app.whenReady().then(() => {
   // Start (or connect to) the session daemon while the renderer loads.
   sessions.connection().catch((error: unknown) => {
     logger.error('initial session service connection failed', error);
+  });
+  updates.start();
+  powerMonitor.on('resume', () => {
+    updates.resumed();
   });
 });

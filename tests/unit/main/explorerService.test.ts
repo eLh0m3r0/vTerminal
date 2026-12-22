@@ -1,7 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExplorerState } from '@shared/explorer/state';
+import type { TransferResult } from '@shared/explorer/types';
 import { ExplorerService, type ExplorerDeps } from '../../../src/main/services/fs/explorerService';
 import {
   filenamesPlist,
@@ -81,7 +90,7 @@ afterEach(() => {
 describe('ExplorerService', () => {
   it('refuses every path outside the workspace root', async () => {
     const outside = join(dir, 'elsewhere');
-    await expect(service.list('ws', outside, false)).rejects.toMatchObject({
+    await expect(service.list('ws', outside, 'none')).rejects.toMatchObject({
       code: 'outside-workspace',
     });
     await expect(service.create('ws', join(outside, 'x'), 'file')).rejects.toMatchObject({
@@ -268,5 +277,52 @@ describe('Finder clipboard formats', () => {
     expect(
       parseUriList('# comment\r\nfile:///tmp/a%20b.txt\r\nhttps://example.invalid/x\n'),
     ).toEqual(['/tmp/a b.txt']);
+  });
+});
+
+describe('quitting while a transfer runs', () => {
+  it('stopAll waits until the transfer has rolled back and lets none start afterwards', async () => {
+    writeFileSync(join(root, 'big.bin'), Buffer.alloc(32 * 1024 * 1024, 1));
+    mkdirSync(join(root, 'dst'));
+    const start = async (jobId: string): Promise<TransferResult> =>
+      service.transfer({
+        jobId,
+        workspaceId: 'ws',
+        kind: 'copy',
+        sources: [join(root, 'big.bin')],
+        targetDir: join(root, 'dst'),
+      });
+    let finished = false;
+    const running = start('one').finally(() => {
+      finished = true;
+    });
+    expect(service.runningJobs()).toBe(1);
+    await service.stopAll();
+    expect(service.runningJobs()).toBe(0);
+    expect((await running).items[0]?.status).toBe('cancelled');
+    expect(finished).toBe(true);
+    expect(readdirSync(join(root, 'dst'))).toEqual([]);
+    expect((await start('two')).items[0]?.status).toBe('cancelled');
+    expect(readdirSync(join(root, 'dst'))).toEqual([]);
+  });
+
+  it('stopAll does not wait for ever', async () => {
+    conflictChoice = 'skip';
+    const stuck = vi.spyOn(host.fs, 'copy').mockReturnValue(new Promise(() => undefined));
+    mkdirSync(join(root, 'dst'));
+    void service.transfer({
+      jobId: 'stuck',
+      workspaceId: 'ws',
+      kind: 'copy',
+      sources: [join(root, 'a.txt')],
+      targetDir: join(root, 'dst'),
+    });
+    await vi.waitFor(() => {
+      expect(stuck).toHaveBeenCalled();
+    });
+    const started = performance.now();
+    await service.stopAll(50);
+    expect(performance.now() - started).toBeLessThan(5000);
+    stuck.mockRestore();
   });
 });

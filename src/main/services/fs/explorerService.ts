@@ -118,6 +118,9 @@ export class ExplorerService implements Impl {
   private readonly monitors = new Map<string, { root: string; monitor: GitMonitor }>();
   private readonly realRoots = new Map<string, Roots>();
   private readonly jobs = new Map<string, AbortController>();
+  /** Called once no transfer runs any more (see `stopAll`). */
+  private readonly whenIdle: (() => void)[] = [];
+  private closing = false;
   /**
    * Where this service put trashed items (key: workspace id + NUL + original path), so Undo can
    * move them back. Only paths it trashed itself can be restored: the renderer never names a
@@ -180,10 +183,10 @@ export class ExplorerService implements Impl {
 
   // --- IPC methods ---
 
-  list: Impl['list'] = async (workspaceId, path, details) => {
+  list: Impl['list'] = async (workspaceId, path, dates) => {
     this.inside(workspaceId, path);
     const host = this.deps.hostFor(workspaceId);
-    return listDirectory(host.fs, path, await this.roots(workspaceId, host), details);
+    return listDirectory(host.fs, path, await this.roots(workspaceId, host), dates);
   };
 
   watch: Impl['watch'] = async (workspaceId) => {
@@ -235,6 +238,7 @@ export class ExplorerService implements Impl {
     // Registered before the (asynchronous) checks, so a cancel sent right away is not lost.
     const controller = new AbortController();
     this.jobs.set(request.jobId, controller);
+    if (this.closing) controller.abort();
     try {
       await this.checkTransfer(request);
       const host = this.deps.hostFor(request.workspaceId);
@@ -256,6 +260,7 @@ export class ExplorerService implements Impl {
       });
     } finally {
       this.jobs.delete(request.jobId);
+      if (this.jobs.size === 0) for (const done of this.whenIdle.splice(0)) done();
       this.realRoots.delete(request.workspaceId);
       if (request.kind !== 'export') this.changedByUs(request.workspaceId);
     }
@@ -318,6 +323,23 @@ export class ExplorerService implements Impl {
    */
   cancelAll(): void {
     for (const controller of this.jobs.values()) controller.abort();
+  }
+
+  /**
+   * Before the app quits: stops every transfer (and any that would still start) and waits until
+   * each has rolled back, but not for ever — a lost connection must not keep the app open.
+   */
+  async stopAll(timeoutMs = 10_000): Promise<void> {
+    this.closing = true;
+    this.cancelAll();
+    if (this.jobs.size === 0) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs);
+      this.whenIdle.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
 
   delete: Impl['delete'] = async (workspaceId, paths) => {

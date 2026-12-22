@@ -1,19 +1,19 @@
 /**
  * Saved commands (SPEC §4.2): created in Settings › Saved Commands (written to settings.json),
- * run from the command palette, the new-tab button's menu and their own shortcut — each in a
+ * run from the command palette, the new-tab button's menu (also behind the action bar's Saved
+ * Commands button) and their own shortcut — each in a
  * new tab named after the command, in its folder, the command reaching the shell exactly as
  * written; when it ends, the output stays with the usual exit bar.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/test';
 import {
   answerNextMenu,
   createHome,
   launchWithWorkspace,
-  menuCommand,
   readText,
+  runFromPalette,
   terminalText,
 } from './helpers/app';
 import { addSshWorkspace, expectNoSshProcesses, launchWithSsh } from './helpers/ssh';
@@ -21,15 +21,6 @@ import { startSshd } from './helpers/sshd';
 
 /** Output that proves the folder and that nested quotes arrived untouched. */
 const QUOTED = `echo "saved:$(pwd)" 'it'"'"'s' && echo "a \\"b\\" c"`;
-
-async function runFromPalette(page: Page, query: string): Promise<void> {
-  await page.keyboard.press('Shift+Meta+P');
-  const input = page.locator('.palette input');
-  await expect(input).toBeFocused();
-  await input.fill(query);
-  await expect(page.locator('.palette__option').first()).toContainText(query);
-  await page.keyboard.press('Enter');
-}
 
 test('saved commands run from the palette, the + menu and their shortcut in a named new tab', async () => {
   // As written by hand in settings.json: one with a fixed folder and a shortcut, one that types
@@ -87,11 +78,21 @@ test('saved commands run from the palette, the + menu and their shortcut in a na
     await expect(active).toHaveText('Echo test · 3');
     await expect.poll(() => terminalText(page)).toContain(`saved:${folder} it's`);
 
-    // 4. "Active terminal": typed into the terminal in front, with Return.
+    // 4. The action bar's Saved Commands button opens the same menu.
+    const barButton = page
+      .getByRole('toolbar', { name: 'App actions' })
+      .locator('[data-action="savedCommands.menu"]');
+    await expect(barButton).toHaveAttribute('aria-label', 'Saved Commands');
+    await answerNextMenu(app, 'custom:saved-echo1');
+    await barButton.click();
+    await expect(tabs).toHaveCount(5);
+    await expect(active).toHaveText('Echo test · 4');
+
+    // 5. "Active terminal": typed into the terminal in front, with Return.
     await page.locator('.tab-bar .tab').first().click();
     await expect.poll(() => terminalText(page)).toMatch(/[%$#] *$/m);
     await runFromPalette(page, 'Run: Typed');
-    await expect(tabs).toHaveCount(4);
+    await expect(tabs).toHaveCount(5);
     await expect.poll(() => terminalText(page)).toContain('typed-42');
   } finally {
     await vt.dispose();
@@ -102,7 +103,14 @@ test('Settings › Saved Commands adds a command (validated) that the palette th
   const vt = await launchWithWorkspace({});
   const { app, page, home } = vt;
   try {
-    await menuCommand(app, 'savedCommands.manage');
+    // No saved commands yet: the tab bar has no chevron, but the action bar's button is there
+    // and its menu offers Save / Manage.
+    await expect(page.locator('.tab-bar__saved')).toHaveCount(0);
+    await answerNextMenu(app, 'savedCommands.manage');
+    await page
+      .getByRole('toolbar', { name: 'App actions' })
+      .locator('[data-action="savedCommands.menu"]')
+      .click();
     const sheet = page.locator('.settings-sheet');
     await expect(sheet.locator('[data-settings-panel="savedCommands"]')).toBeVisible();
     await sheet.getByRole('button', { name: 'Add Command' }).click();

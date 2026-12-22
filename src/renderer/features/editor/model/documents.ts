@@ -283,7 +283,7 @@ export class TextDocument {
 
   private async performSave(onCompare: () => void): Promise<boolean> {
     try {
-      if (this.disk === 'conflict' || (await this.changedRemotely())) {
+      if (this.disk === 'conflict' || (await this.changedOnDisk())) {
         const choice = await call(bridge.documents.askOverwrite(this.name));
         if (choice === 'compare') {
           onCompare();
@@ -311,13 +311,19 @@ export class TextDocument {
     }
   }
 
-  /** Hosts without change events: compare the disk with the base right before saving. */
-  private async changedRemotely(): Promise<boolean> {
-    if (useDocuments.getState().hosts[this.workspaceId]?.watch !== false) return false;
+  /**
+   * Compares the disk with the base right before saving, on every host: change events are not
+   * enough (remote hosts have none, and one may still be on its way or was never sent). A file
+   * that is gone is created again; one that is no longer text counts as changed.
+   */
+  private async changedOnDisk(): Promise<boolean> {
     const result = await call(
       bridge.documents.read(this.workspaceId, this.path, { allowLarge: true }),
     );
-    return result.kind === 'text' && result.text !== this.base;
+    if (result.kind === 'missing') return false;
+    return (
+      result.kind !== 'text' || (result.text !== this.base && result.text !== this.text.toString())
+    );
   }
 
   /** "Don't Save" / "Revert": back to the disk version. */

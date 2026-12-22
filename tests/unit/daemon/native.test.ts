@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -45,10 +46,11 @@ describe('loading vtnative', () => {
       'setXattr',
       'physFootprint',
       'renameExclusive',
+      'addedTimes',
     ]);
     expect(error.message).toBe(
       'native addon /repo/vtnative.node does not export fileFlags, setFileFlags, copyMetadata, ' +
-        'setXattr, physFootprint, renameExclusive: it is missing or older than its sources; rebuild it with ' +
+        'setXattr, physFootprint, renameExclusive, addedTimes: it is missing or older than its sources; rebuild it with ' +
         '`npm run build` (or `npm ci`)',
     );
   });
@@ -77,6 +79,7 @@ describe('loading vtnative', () => {
       'setXattr',
       'physFootprint',
       'renameExclusive',
+      'addedTimes',
     ]);
     const missing = thrown(() => loadNative('/nonexistent/vtnative.node'));
     expect(missing.code).toBe('native-addon-outdated');
@@ -95,6 +98,34 @@ describe('loading vtnative', () => {
     expect(own).toBeLessThan(16 * 1024 ** 3);
     expect(native.physFootprint(99_999_999)).toBeNull();
     expect(typeof native.setFileFlags).toBe('function');
+  });
+});
+
+describe('vtnative addedTimes', () => {
+  const native = loadNative(NATIVE_PATH);
+
+  it('reads every entry of a folder over several buffers, any file name', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vt-added-'));
+    try {
+      const odd = ['__proto__', 'Žluťoučký kůň 🐎', '.hidden', 'new\nline'];
+      const many = Array.from({ length: 6000 }, (_, i) => `${'long-name-'.repeat(8)}${i}`);
+      for (const name of [...odd, ...many]) writeFileSync(join(dir, name), '');
+      const [names, times] = await native.addedTimes(dir);
+      expect(new Set(names)).toEqual(new Set(readdirSync(dir)));
+      expect(names).toHaveLength(odd.length + many.length);
+      expect(times).toHaveLength(names.length);
+      for (const time of times) expect(Math.abs(time - Date.now())).toBeLessThan(60_000);
+      mkdirSync(join(dir, 'empty'));
+      expect(await native.addedTimes(join(dir, 'empty'))).toEqual([[], []]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects with an errno code and refuses bad arguments', async () => {
+    await expect(native.addedTimes('/nonexistent')).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(native.addedTimes(NATIVE_PATH)).rejects.toMatchObject({ code: 'ENOTDIR' });
+    expect(() => native.addedTimes('relative')).toThrow(TypeError);
   });
 });
 

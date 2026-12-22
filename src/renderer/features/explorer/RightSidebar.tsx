@@ -1,15 +1,11 @@
 import { Suspense } from 'react';
 import { formatKeybinding } from '@shared/commands/keybinding';
-import type { ContextMenuItem } from '@shared/ipc/services/menus';
-import type { SettingKey } from '@shared/settings';
-import { isFileWorkspace } from '@shared/state/schema';
+import { isFileWorkspace, SIDEBAR_LIMITS } from '@shared/state/schema';
 import { keybindingFor, runCommand } from '../../commands/registry';
 import { useT } from '../../i18n';
-import { bridge, call } from '../../ipc';
 import { useSettings } from '../../store/settings';
 import { activeWorkspace, setRightSidebar, useWorkspaces } from '../../store/workspace';
 import { retryableLazy } from '../../workbench/chunks';
-import { reportError } from '../../workbench/report';
 import { Region } from '../../components/Region';
 import { hideRightSidebar } from '../../workbench/sidebars';
 import { SshConnectGate } from '../ssh/ConnectGate';
@@ -20,10 +16,11 @@ const ExplorerView = retryableLazy(
   () => import('./ExplorerView').then((module) => ({ default: module.ExplorerView })),
   'explorer',
 );
+import { later } from './actions';
 import { ExplorerIcon, type ExplorerIconName } from './icons';
 import { useTerminalFolders } from './terminalFolder';
 import './explorer.css';
-import { userMessage } from '../../workbench/errors';
+import { rightSidebarMinWidth } from '../../theme/appearance-values';
 
 function shortcut(commandId: string): string | undefined {
   const binding = keybindingFor(commandId);
@@ -55,58 +52,19 @@ function ToolButton({
   );
 }
 
-function setSetting(key: SettingKey, value: unknown): void {
-  call(bridge.settings.set(key, value)).catch((error: unknown) => {
-    reportError(
-      'notices.saveFailed',
-      { file: 'settings.json', message: userMessage(error) },
-      error,
-    );
-  });
-}
-
-async function showViewMenu(t: ReturnType<typeof useT>): Promise<void> {
-  const values = useSettings.getState().values;
-  const radio = (id: string, key: Parameters<typeof t>[0], checked: boolean): ContextMenuItem => ({
-    id,
-    label: t(key),
-    type: 'radio',
-    checked,
-  });
-  const check = (id: string, key: Parameters<typeof t>[0], checked: boolean): ContextMenuItem => ({
-    id,
-    label: t(key),
-    type: 'checkbox',
-    checked,
-  });
-  const items: ContextMenuItem[] = [
-    radio('sort:name', 'explorer.view.sortName', values['explorer.sort'] === 'name'),
-    radio('sort:type', 'explorer.view.sortType', values['explorer.sort'] === 'type'),
-    radio('sort:modified', 'explorer.view.sortModified', values['explorer.sort'] === 'modified'),
-    { type: 'separator' },
-    check('hidden', 'explorer.view.showHidden', values['explorer.showHidden']),
-    check('git', 'explorer.view.gitDecorations', values['explorer.gitDecorations']),
-    radio('ignored:dim', 'explorer.view.ignoredDim', values['explorer.gitIgnored'] === 'dim'),
-    radio('ignored:hide', 'explorer.view.ignoredHide', values['explorer.gitIgnored'] === 'hide'),
-    { type: 'separator' },
-    check('follow', 'explorer.view.followCwd', values['explorer.followTerminalCwd']),
-  ];
-  const choice = await call(bridge.menus.popup(items)).catch(() => null);
-  if (choice === null) return;
-  if (choice.startsWith('sort:')) setSetting('explorer.sort', choice.slice('sort:'.length));
-  else if (choice.startsWith('ignored:'))
-    setSetting('explorer.gitIgnored', choice.slice('ignored:'.length));
-  else if (choice === 'hidden') setSetting('explorer.showHidden', !values['explorer.showHidden']);
-  else if (choice === 'git')
-    setSetting('explorer.gitDecorations', !values['explorer.gitDecorations']);
-  else if (choice === 'follow')
-    setSetting('explorer.followTerminalCwd', !values['explorer.followTerminalCwd']);
-}
+// The header's menus load with the explorer's actions.
+const showSortMenu = later((actions) => actions.showSortMenu);
+const showViewMenu = later((actions) => actions.showViewMenu);
 
 /** Right sidebar: the file explorer of the active workspace. */
 export function RightSidebar(): React.JSX.Element {
   const t = useT();
-  const width = useWorkspaces((state) => state.rightSidebar.width);
+  const storedWidth = useWorkspaces((state) => state.rightSidebar.width);
+  // Never narrower than its tools at the current interface size.
+  const minWidth = useSettings((state) =>
+    rightSidebarMinWidth(state.values, SIDEBAR_LIMITS.right.min),
+  );
+  const width = Math.max(storedWidth, minWidth);
   const workspace = useWorkspaces((state) => activeWorkspace(state));
   const connection = useConnection(workspace?.kind === 'ssh' ? workspace.sshHost : undefined);
   // A terminal-only workspace has a tree once its terminal's folder is shown.
@@ -154,10 +112,17 @@ export function RightSidebar(): React.JSX.Element {
                 onClick={() => runCommand('explorer.collapseAll')}
               />
               <ToolButton
+                icon="sort"
+                label={t('explorer.toolbar.sort')}
+                onClick={() => {
+                  showSortMenu(workspace.kind);
+                }}
+              />
+              <ToolButton
                 icon="more"
                 label={t('explorer.toolbar.more')}
                 onClick={() => {
-                  void showViewMenu(t);
+                  showViewMenu();
                 }}
               />
             </>
@@ -183,7 +148,7 @@ export function RightSidebar(): React.JSX.Element {
         side="right"
         width={width}
         onResize={(next) => {
-          setRightSidebar({ width: next });
+          setRightSidebar({ width: Math.max(next, minWidth) });
         }}
       />
     </aside>
