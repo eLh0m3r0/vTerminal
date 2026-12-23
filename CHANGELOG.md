@@ -3,7 +3,9 @@
 User-facing changes of each release. Versions follow [semantic versioning](https://semver.org);
 the GitHub Release of each version carries the same entry.
 
-## [0.3.0] — 2026-12-22
+## [0.3.1] — 2026-12-23
+
+The first published 0.3 version (0.3.0 was tagged but its release build never finished).
 
 - **Explorer sorted by date, like Finder**: a new sort button in the explorer's header offers Name,
   Type, Date Modified and **Date Added**. By a date, folders and files are listed together, newest

@@ -98,6 +98,8 @@ export interface DaemonOptions {
   /** Only peers with this uid may connect; defaults to our own uid. */
   readonly expectedUid?: number;
   readonly now?: () => number;
+  /** Monotonic time of the sessions' throttles; defaults to performance.now. */
+  readonly monotonic?: () => number;
 }
 
 export interface Daemon {
@@ -410,6 +412,7 @@ export function createDaemon(options: DaemonOptions): Daemon {
       native,
       logger,
       now,
+      ...(options.monotonic ? { monotonic: options.monotonic } : {}),
       emit,
       onDirty: () => {
         scheduleSnapshot();

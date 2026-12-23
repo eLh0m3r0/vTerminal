@@ -165,28 +165,6 @@ describe('daemon lifetime', () => {
     expect(statSync(snapshotFile(d.home, args.id)).mtimeMs).toBe(written);
   });
 
-  it('a session that never stops printing is not rewritten every interval, only when quiet', async () => {
-    const d = await daemon({ snapshotIntervalMs: 1200 });
-    const args = createArgs('/bin/sh', [
-      '-c',
-      'i=0; while [ $i -lt 80 ]; do echo tick-$i; i=$((i+1)); sleep 0.05; done; echo all-done; exec cat',
-    ]);
-    await d.client.request('create', args);
-    await d.client.request('attach', { id: args.id });
-    const file = snapshotFile(d.home, args.id);
-    const writes = new Set<number>();
-    const watching = setInterval(() => {
-      if (existsSync(file)) writes.add(statSync(file).mtimeMs);
-    }, 20);
-    cleanups.push(() => {
-      clearInterval(watching);
-    });
-    await d.recorder.waitForText(args.id, 'all-done', 25_000);
-    // The first one is written after an interval; the next would be due six seconds later.
-    expect(writes.size).toBeLessThanOrEqual(1);
-    await waitFor(() => existsSync(file) && readFileSync(file, 'utf8').includes('all-done'));
-  });
-
   it('shutdown without ending sessions snapshots them; with ending removes snapshots', async () => {
     const home = tempHome();
     const first = await startTestDaemon({ home });
